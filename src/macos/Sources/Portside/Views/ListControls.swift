@@ -9,12 +9,16 @@ struct ListenerFilters: View {
         if item != .protected || store.display.showProtected {
           let selected = item == filter
           Button { filter = item } label: {
-            Text(item.rawValue).padding(.horizontal, 7).segment(selected: selected)
+            Text(item.rawValue).font(Panel.control)
+              .foregroundStyle(selected ? Color.brand : Color.detail)
+              .padding(.horizontal, 5).frame(height: Panel.target)
+              .overlay(alignment: .bottom) {
+                if selected { Capsule().fill(Color.brand).frame(height: 2) }
+              }.contentShape(Rectangle())
           }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
         }
       }
     }
-    .segmentTrack()
     .fixedSize().accessibilityElement(children: .contain).accessibilityLabel("Filter ports")
     .onChange(of: store.display.showProtected, initial: true) {
       if !store.display.showProtected && filter == .protected { filter = .all }
@@ -25,8 +29,6 @@ struct ListenerFilters: View {
 struct ProtectedVisibility: View {
   @EnvironmentObject var store: Store
   @Binding var filter: Filter
-  var compact = false
-
   var body: some View {
     let count = store.protectedPortCount
     let visible = store.display.showProtected
@@ -40,33 +42,51 @@ struct ProtectedVisibility: View {
         HStack(spacing: 4) {
           Image(systemName: visible ? "shield.fill" : "shield")
             .foregroundStyle(PortStyle.protected.ink)
-          Text(compact ? String(count) : label).monospacedDigit()
-            .foregroundStyle(visible ? PortStyle.protected.ink : Color.primary)
-        }.panelControl(fill: visible ? PortStyle.protected.fill : Panel.surface)
+          ViewThatFits(in: .horizontal) {
+            Text(label)
+            Text("\(action) \(count)")
+          }.monospacedDigit().foregroundStyle(visible ? PortStyle.protected.ink : Color.detail)
+        }.font(Panel.control).frame(height: Panel.target).contentShape(Rectangle())
       }
-      .buttonStyle(.plain).fixedSize()
+      .buttonStyle(.plain)
       .accessibilityLabel("\(label) port\(count == 1 ? "" : "s")")
       .help("\(label) ports. Protected ports are read-only.")
     }
   }
 }
 
-struct ViewOptionsMenu: View {
+struct ViewButton: View {
+  @EnvironmentObject var store: Store
+  @Binding var showing: Bool
+
+  var body: some View {
+    let options = store.display
+    let changed = options.grouped || options.fullProcess || options.column != .port || !options.ascending
+    Button { showing.toggle() } label: {
+      HStack(spacing: 4) {
+        Image(systemName: "slider.horizontal.3")
+        Text("View")
+        Image(systemName: showing ? "chevron.up" : "chevron.down").font(Panel.chevron)
+      }
+      .font(Panel.control).foregroundStyle(showing || changed ? Color.brand : Color.detail)
+      .frame(height: Panel.target).contentShape(Rectangle())
+    }.buttonStyle(.plain).help("Sort, group and show full process names")
+      .accessibilityLabel("View options").accessibilityValue(showing ? "Expanded" : "Collapsed")
+  }
+}
+
+struct ViewOptions: View {
   @EnvironmentObject var store: Store
   var body: some View {
-    Menu {
-      Toggle("Show Full Process Names", isOn: $store.display.fullProcess)
-      Toggle("Group by Repository", isOn: $store.display.grouped)
-      Toggle("Show Protected Ports", isOn: $store.display.showProtected)
-    } label: {
-      Image(systemName: "slider.horizontal.3")
-        .foregroundStyle(
-          store.display.grouped || store.display.fullProcess || store.display.showProtected
-            ? Color.brand : Color.secondary
-        )
-        .panelIcon()
-    }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
-      .help("View Options").accessibilityLabel("View Options")
+    HStack(spacing: 8) {
+      Text("Sort by").foregroundStyle(Color.detail)
+      SortControls()
+      Spacer(minLength: 0)
+      Toggle("Group", isOn: $store.display.grouped)
+        .help("Group by repository").accessibilityLabel("Group by repository")
+      Toggle("Full names", isOn: $store.display.fullProcess)
+        .help("Show full process names").accessibilityLabel("Show full process names")
+    }.toggleStyle(.checkbox).controlSize(.small).font(Panel.control)
   }
 }
 
@@ -88,7 +108,7 @@ struct SortControls: View {
           Text(field)
           Image(systemName: "chevron.down").font(Panel.chevron)
             .accessibilityHidden(true)
-        }.panelControl(width: 68)
+        }.panelControl(width: Panel.fieldWidth)
       }
       .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)
       .accessibilityLabel("Sort by").accessibilityValue(field)

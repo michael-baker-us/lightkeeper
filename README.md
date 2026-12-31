@@ -30,15 +30,16 @@ Open the native app with `open build/Portside.app` while the service is running.
 
 ## Mac menu bar
 
-Click the Portside count in the menu bar to browse listeners. The Mac app starts with protected ports hidden. **All** shows **Scheduled** and **No limit** together. Select either status to narrow the list, or search by port, repo, process, PID or branch.
+Click the anchor beside the port count to see listeners. **All** shows **Scheduled** and **No limit** together. Click the magnifying glass or press **⌘F** to find a port, repo, process, PID or branch. Press **Escape** to clear and close search.
 
-The menu and desktop pair each status with an icon and color. Green means **No limit**, blue means **Lease**, violet means **Curfew**, and amber means **Protected**. In the final two minutes the badge turns red and shows a countdown. The menu bar icon changes to an exclamation mark on the next scan.
+- **Inspect a port.** Click a row to see the PID, every port owned by the process and any scheduled stop. Choose **Inspect port** to open that listener in the desktop window. **Open Portside** opens the window without requesting a particular port.
+- **Schedule a stop.** Choose **Set schedule** for a new Lease or Curfew. Check the proposed time before applying. Under **Edit schedule**, choose **No limit** and then **Remove stop** to keep a process running. **Cancel** discards the draft. **Stop now** is separate and asks for confirmation.
+- **Reveal protected ports.** Click the shield to include read-only ports in **All**. Your search stays in place. Choose **Protected** to see only those ports. Click the shield again to hide them.
+- **Arrange the list.** Open **View** to change the sort field, reverse the order with the arrow, group by repository or show full process names. Click **View** again to close the controls. Desktop column headings also support sorting. Search and status filters are local to each view. Sorting, grouping, full names and protected visibility are shared.
 
-Click the shield button (for example, **Show 10 protected**) to include protected ports in **All**. Your search stays in place. Choose **Protected** to see those ports alone, or click the shield again to hide them. Revealing a port leaves it read-only.
+Green means **No limit**, blue means **Lease**, violet means **Curfew**, and amber means **Protected**. In the final two minutes the badge turns red and shows a countdown. A dot appears on the menu bar anchor when the next scan shows a stop due within two minutes. An exclamation mark signals an offline service or partial scan.
 
-In the menu or desktop, click the field name (initially **Port**) to choose **Port**, **Owner**, **Process**, **Memory** or **Stops**. Click **↑** or **↓** beside it to reverse the order. Changing the field keeps the direction. You can also click a desktop column heading to sort by that field or click the active heading to reverse it.
-
-Click **Group** to combine matching ports by repository, then expand a group to inspect individual listeners. The count above the search field shows matching ports before grouping. Search and status filters are local to each view. Sorting, grouping and the sliders menu settings are shared with the desktop.
+Use the **…** menu for Settings and Quit. Closing the client leaves committed deadlines with the service.
 
 ## Switch between read-only and live
 
@@ -75,7 +76,7 @@ build/portside --demo=stack --group --full-process
 
 In the demo, press Return on Snowshift, then **p** to compare both layouts. Display options affect only the current session and never expose extra command arguments.
 
-In the macOS window or menu bar popover, click the sliders icon beside the count to open **View Options**. **Show Full Process Names**, **Group by Repository** and sorting are shared between both views. Hover over a compact process name for a tooltip. With the desktop list focused, **p** and **g** also toggle names and grouping.
+Click **View** and enable **Full names** in either Mac view. Hover over a compact process name for a tooltip. With the desktop list focused, **p** and **g** also toggle names and grouping.
 
 ## Group ports by project
 

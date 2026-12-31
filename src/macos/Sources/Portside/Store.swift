@@ -2,6 +2,7 @@ import SwiftUI
 
 @MainActor final class Store: ObservableObject {
   @Published var display = DisplayOptions()
+  @Published var inspectionRequest: Listener.ID?
   @Published var snapshot: Snapshot?
   @Published var connected = false
   @Published var message = ""

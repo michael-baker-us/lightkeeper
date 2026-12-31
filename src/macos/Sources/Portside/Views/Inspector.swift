@@ -3,73 +3,60 @@ import SwiftUI
 struct Inspector: View {
   @EnvironmentObject var store: Store
   let row: Listener
-  func prop(_ k: String, _ v: String) -> some View {
-    HStack(alignment: .firstTextBaseline, spacing: 5) {
-      Text(k).foregroundStyle(Color.detail).fixedSize()
-      Spacer(minLength: 2)
-      Text(v).multilineTextAlignment(.trailing).textSelection(.enabled)
+
+  private func property(_ label: String, _ value: String) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 8) {
+      Text(label).foregroundStyle(Color.detail).fixedSize()
+      Spacer(minLength: 0)
+      Text(value).multilineTextAlignment(.trailing).textSelection(.enabled)
     }
   }
+
   var body: some View {
     let t = row.target
     ScrollView {
-      VStack(alignment: .leading, spacing: 6) {
-        HStack(spacing: 10) {
-          Image(systemName: t.reason == nil ? "folder" : "shield").font(Panel.title).foregroundStyle(
-            t.portStyle.ink
-          ).frame(width: 30, height: 30).background(
-            t.portStyle.fill, in: RoundedRectangle(cornerRadius: 8))
-          VStack(alignment: .leading, spacing: 1) {
+      VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 8) {
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(t.owner).font(Panel.title).textSelection(.enabled)
-            Text(t.scope).font(Panel.port).foregroundStyle(t.portStyle.ink)
+            Spacer(minLength: 0)
+            Status(t: t).fixedSize()
           }
-        }.padding(.bottom, 3)
-        prop("Process", "\(t.executable ?? "—") · PID \(t.pid)")
-        if let start = t.startedAt {
-          prop(
-            "Running for",
-            Duration.seconds(max(0, store.now.timeIntervalSince(start))).formatted(
-              .units(allowed: [.hours, .minutes, .seconds], maximumUnitCount: 2)))
+          ScheduleEditor(t, now: store.now)
         }
-        prop("Memory", t.memory)
-        Divider().padding(.vertical, 3)
-        Text(t.projectRoot == nil ? "Directory" : "Repository").foregroundStyle(Color.detail)
-        Text(t.path ?? "Unavailable").monospaced().textSelection(.enabled)
-        if let branch = t.branch {
-          Label(branch, systemImage: "arrow.triangle.branch").foregroundStyle(Color.brand)
-            .textSelection(.enabled)
+        Divider()
+        VStack(alignment: .leading, spacing: 7) {
+          Text("Process").font(Panel.heading)
+          property("Executable", t.executable ?? "Unavailable")
+          if let start = t.startedAt {
+            property("Running for", Duration.seconds(max(0, store.now.timeIntervalSince(start)))
+              .formatted(.units(allowed: [.hours, .minutes, .seconds], maximumUnitCount: 2)))
+          }
+          property("Memory", t.memory)
+          if let command = t.command, command != t.executable {
+            property("Command", command)
+          }
+          property("Addresses", t.endpoints.map(\.label).joined(separator: ", "))
+          if let url = t.url(port: row.port) {
+            Button("Open in browser") { NSWorkspace.shared.open(url) }
+              .buttonStyle(.link).font(Panel.control)
+          }
         }
-        if let command = t.command, command != t.executable {
-          Text(command).monospaced().textSelection(.enabled)
+        Divider()
+        VStack(alignment: .leading, spacing: 7) {
+          Text(t.projectRoot == nil ? "Directory" : "Repository").font(Panel.heading)
+          if let branch = t.branch {
+            Label(branch, systemImage: "arrow.triangle.branch").foregroundStyle(Color.detail)
+              .textSelection(.enabled)
+          }
+          Text(t.path ?? "Unavailable").monospaced().textSelection(.enabled)
+          if let path = t.path, FileManager.default.isReadableFile(atPath: path) {
+            Button("Reveal in Finder") {
+              NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            }.buttonStyle(.link).font(Panel.control)
+          }
         }
-        Text(t.endpoints.map(\.label).joined(separator: ", ")).monospaced().foregroundStyle(
-          Color.detail
-        ).textSelection(.enabled)
-        let path = t.path.flatMap { FileManager.default.isReadableFile(atPath: $0) ? $0 : nil }
-        let url = t.url(port: row.port)
-        if path != nil || url != nil {
-          HStack {
-            if let path {
-              Button("Reveal in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-              }
-            }
-            if let url {
-              Button("Open in browser") { NSWorkspace.shared.open(url) }
-            }
-          }.buttonStyle(PanelButtonStyle())
-        }
-        Divider().padding(.vertical, 3)
-        HStack {
-          Text("Stop schedule").font(Panel.heading)
-          Spacer()
-          Status(t: t)
-        }
-        if let date = t.schedule.deadline {
-          prop("Stops", date.formatted(date: .abbreviated, time: .standard))
-        }
-        ScheduleEditor(t, now: store.now)
-      }.font(Panel.detail).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+      }.font(Panel.detail).padding(16).frame(maxWidth: .infinity, alignment: .leading)
     }
   }
 }

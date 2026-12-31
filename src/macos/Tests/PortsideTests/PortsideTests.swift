@@ -206,6 +206,49 @@ final class PortsideTests: XCTestCase {
       XCTAssertEqual(event.targets.first(where: { $0.id == id })?.schedule.mode, .lease)
     }
   }
+  @MainActor func testMenuBarMark() throws {
+    _ = NSApplication.shared
+    let images = [PortsideMark.anchor, PortsideMark.dueSoon, PortsideMark.unavailable]
+    for image in images {
+      XCTAssertTrue(image.isTemplate)
+      XCTAssertEqual(image.size, NSSize(width: 18, height: 18))
+    }
+    let drawings = try images.map { try XCTUnwrap($0.tiffRepresentation) }
+    XCTAssertEqual(Set(drawings).count, 3)
+  }
+
+  @MainActor func testPanelSizing() throws {
+    _ = NSApplication.shared
+    let snapshot = try Snapshot.example()
+    let store = Store(preview: snapshot)
+    store.display.showProtected = true
+    store.display.column = .rss
+    func size<V: View>(_ view: V) -> CGSize {
+      NSHostingView(rootView: view.environmentObject(store)).fittingSize
+    }
+    let filters = size(ListenerFilters(filter: .constant(.all)))
+    let sort = size(SortControls())
+    let options = size(ViewOptions())
+    let shield = size(ProtectedVisibility(filter: .constant(.all)))
+    let action = size(Button("Set curfew") {}.buttonStyle(PanelButtonStyle(primary: true)))
+    for control in [filters, sort, options, shield, action] {
+      XCTAssertEqual(control.height, Panel.target, accuracy: 1)
+    }
+    XCTAssertGreaterThanOrEqual(Panel.target, 26)
+    let addedHeight = size(MenuPanel(showingView: true)).height - size(MenuPanel()).height
+    XCTAssertEqual(addedHeight, Panel.target, accuracy: 1)
+    XCTAssertLessThanOrEqual(filters.width + shield.width + 6, 394 - 24)
+    for target in snapshot.targets {
+      let badge = size(Status(t: target))
+      XCTAssertLessThan(badge.height, Panel.controlHeight)
+      XCTAssertLessThanOrEqual(badge.width, try XCTUnwrap(Column.stop.size))
+      XCTAssertEqual(badge.width, Panel.badgeWidth)
+    }
+    let grouped = DisplayOptions(grouped: true).items(try multiPortSnapshot().rows, expanded: [])
+    let group = try XCTUnwrap(grouped.first { $0.listener == nil })
+    XCTAssertEqual(size(Status(group: group)), size(Status(t: group.members[0].target)))
+  }
+
   @MainActor func testRender() throws {
     let s = try Snapshot.example()
     let stack = try multiPortSnapshot()
@@ -240,11 +283,21 @@ final class PortsideTests: XCTestCase {
             to: URL(fileURLWithPath: folder + "/\(name)-\(dark ? "dark":"light").png"))
         }
       }
+      try render(HStack(spacing: 24) {
+        MenuBarLabel(image: PortsideMark.anchor, count: 1, warning: "")
+        MenuBarLabel(image: PortsideMark.anchor, count: 11, warning: "")
+        MenuBarLabel(image: PortsideMark.dueSoon, count: 11, warning: "Stop due soon")
+        MenuBarLabel(image: PortsideMark.unavailable, count: nil, warning: "Offline")
+      }, "menu-bar", 272, 30)
       try render(MenuPanel(expanded: s.rows[1].id), "menu", 394)
       try render(Desktop(selected: s.rows[1].id), "desktop", 940, 530)
       try render(Desktop(selected: s.rows.last?.id), "desktop-small", 810, 420)
       try render(MenuPanel(expanded: s.rows[2].id), "menu-curfew", 394)
       try render(MenuPanel(), "menu-default", 394)
+      try render(MenuPanel(showingView: true), "menu-options", 394)
+      try render(ScheduleEditor(s.rows[1].target, now: store.now, editing: true).padding(), "lease-editor", 320)
+      try render(ScheduleEditor(s.rows[2].target, now: store.now, editing: true).padding(), "curfew-editor", 320)
+      try render(Desktop(selected: s.rows[1].id, showingView: true), "desktop-options", 940, 530)
       store.display.showProtected = true
       try render(MenuPanel(), "menu-revealed", 394)
       try render(Desktop(selected: s.rows[3].id), "desktop-protected", 940, 530)
@@ -266,6 +319,7 @@ final class PortsideTests: XCTestCase {
       try render(Desktop(selected: key, openGroups: [key]), "narrow-full", 490, 610)
       store.display.column = .rss
       store.display.ascending = false
+      try render(MenuPanel(openGroups: [key]), "menu-group-memory", 394)
       try render(MenuPanel(filter: .none, query: "worker"), "menu-search", 394)
       try render(Desktop(selected: key), "desktop-sort", 810, 420)
       try render(MenuPanel(filter: .protected, query: "worker"), "menu-empty", 394)

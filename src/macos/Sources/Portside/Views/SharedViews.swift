@@ -46,7 +46,7 @@ struct Status: View {
       }
     }
     .font(Panel.control).monospacedDigit().lineLimit(1)
-    .padding(.horizontal, 6).frame(minHeight: 18)
+    .padding(.horizontal, 6).frame(width: Panel.badgeWidth).frame(minHeight: 18)
     .foregroundStyle(style.ink)
     .background(style.fill, in: shape)
     .overlay {

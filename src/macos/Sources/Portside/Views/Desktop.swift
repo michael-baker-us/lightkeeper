@@ -6,6 +6,7 @@ struct Desktop: View {
   @State private var query = ""
   @State private var filter = Filter.all
   @State var openGroups = Set<String>()
+  @State var showingView = false
   @State private var showDetail = false
   var body: some View {
     let listeners = store.rows
@@ -23,7 +24,7 @@ struct Desktop: View {
         HStack(spacing: 0) {
           if wide || !showDetail || active == nil {
             browser(
-              list, count: rows.count, empty: listeners.isEmpty, wide: wide,
+              list, empty: listeners.isEmpty, wide: wide,
               room: wide && active != nil ? g.size.width - 321 : g.size.width)
           }
           if let active, wide || showDetail {
@@ -46,13 +47,26 @@ struct Desktop: View {
         }
       }
       Divider()
-      Health()
+      Health {
+        let count = Set(rows.map(\.port)).count
+        Text("\(count) port\(count == 1 ? "" : "s")").monospacedDigit()
+      }
     }.searchable(text: $query, prompt: "Port, repo or process")
       .onChange(of: list.map(\.id), initial: true) { selected = active?.id }
+      .onChange(of: store.inspectionRequest, initial: true) {
+        guard let id = store.inspectionRequest else { return }
+        store.inspectionRequest = nil
+        guard let row = listeners.first(where: { $0.id == id }) else { return }
+        if !row.matches(query) { query = "" }
+        if !filter.allows(row.target) { filter = .all }
+        if store.display.grouped { openGroups.insert(row.groupID) }
+        selected = id
+        showDetail = true
+      }
       .onAppear { store.visible("desktop", true) }.onDisappear { store.visible("desktop", false) }
       .tint(.brand)
   }
-  func browser(_ list: [ListenerItem], count: Int, empty: Bool, wide: Bool, room: CGFloat) -> some View {
+  func browser(_ list: [ListenerItem], empty: Bool, wide: Bool, room: CGFloat) -> some View {
     let column = store.display.column
     let ascending = store.display.ascending
     let processWidth = min(store.display.fullProcess ? 220 : 165, max(100, (room - 310) * 0.43))
@@ -60,11 +74,14 @@ struct Desktop: View {
       !($0 == .rss && room < 550 || $0 == .process && room < 470)
     }
     return VStack(alignment: .leading, spacing: 0) {
-      ViewThatFits(in: .horizontal) {
-        toolbar(count: count)
-        toolbar()
-        toolbar(compact: true)
-      }.padding(.bottom, 2)
+      HStack(spacing: 12) {
+        ListenerFilters(filter: $filter)
+        Spacer(minLength: 0)
+        ProtectedVisibility(filter: $filter)
+        ViewButton(showing: $showingView)
+      }.padding(.trailing, 6)
+      if showingView { ViewOptions().padding(.horizontal, 8) }
+      Divider()
       HStack(spacing: 6) {
         ForEach(columns, id: \.self) { c in
           Button {
@@ -164,20 +181,6 @@ struct Desktop: View {
       }
     }.padding(.horizontal, 10).padding(.top, 10).frame(
       maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-  }
-
-  private func toolbar(count: Int? = nil, compact: Bool = false) -> some View {
-    HStack(spacing: compact ? 4 : 6) {
-      ListenerFilters(filter: $filter)
-      if let count {
-        Text("\(count) port\(count == 1 ? "" : "s")")
-          .monospacedDigit().font(Panel.caption).foregroundStyle(Color.detail).fixedSize()
-      }
-      Spacer(minLength: 0)
-      SortControls()
-      ProtectedVisibility(filter: $filter, compact: compact)
-      ViewOptionsMenu()
-    }
   }
 
   private func choose(_ item: ListenerItem, wide: Bool) {

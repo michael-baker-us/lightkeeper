@@ -12,9 +12,12 @@ enum Panel {
 
   static let controlHeight: CGFloat = 22
   static let target: CGFloat = 26
+  static let fieldWidth: CGFloat = 72
+  static let badgeWidth: CGFloat = 88
   static let row: CGFloat = 40
   static let shape = RoundedRectangle(cornerRadius: 6)
   static let surface = Color.primary.opacity(0.06)
+  static let selected = Color.adaptive(light: 0xFFFFFF, dark: 0x45454D)
 }
 
 extension View {
@@ -39,7 +42,7 @@ extension View {
       .background {
         if selected {
           RoundedRectangle(cornerRadius: 4)
-            .fill(Color(nsColor: .controlBackgroundColor))
+            .fill(Panel.selected)
             .shadow(color: .black.opacity(0.14), radius: 1, y: 1)
         }
       }

@@ -1,10 +1,20 @@
 # Portside implementation status
 
-Local macOS build, December 30, 2026. Mac15,13, macOS 26.7.3 arm64, Xcode 26.6, Swift 6.3.3, Go 1.26.12 and Node 22.13.1. The local archive SHA-256 is `010b6117cd292a3669de0c308dc8f4d9da0a58708f5d37a0f91d98501da2f25c`.
+Local macOS build, December 30, 2026. Mac15,13, macOS 26.7.3 arm64, Xcode 26.6, Swift 6.3.3, Go 1.26.12 and Node 22.13.1. The local archive SHA-256 is `59fb035c607015544c8cd2848aba1a78841b8807f945528da65efdfafa586e93`.
 
 Run `build/portside --demo` directly. Go was absent from PATH, so the build used a checksum-verified temporary toolchain. In this workspace, while it exists, use `export PATH=/tmp/portside.nm0BVc/go/bin:$PATH` to rebuild. See [README](../README.md) for the live workflow.
 
 ## Checks passed
+
+- Expanding View adds a single 26 pt row in the menu and desktop. The sizing test checks the row and the menu height change. All 13 Swift tests and the isolated package check passed. See `build/evidence/slim/` for light and dark previews.
+
+- Thirteen Swift tests passed with the live socket subscription enabled. All three 18 pt template images have distinct renderings. Light and dark SwiftUI previews are in `build/evidence/mark/menu-bar-light.png` and `build/evidence/mark/menu-bar-dark.png`. The package and archive checks passed.
+
+- All 12 Swift tests passed. Pixel measurements across 14 light and dark captures confirmed aligned 88 pt status badges on group headers, children and standalone ports. The previous menu offset was 17 pt. See `build/evidence/pills/alignment.txt`.
+
+- The menu separates list filters, View controls and port actions. The four-port preview is 268 pt tall. See `build/evidence/flow/` for light and dark examples. Twelve Swift tests and the isolated package check passed. A native test window verified ⌘F, Escape, grouping, protected rows, opening and canceling a draft, and selecting the same listener in the desktop with Inspect port. Direct interaction with the menu bar status item remains unverified.
+
+- Twelve Swift tests passed with a live read-only subscription. The sizing test checks 26 pt click targets, badge size and the width of the filter and sort controls. The four-port preview now measures 300 pt tall. Light and dark renders are in `build/evidence/scale/`. A native test window verified the 30-minute preset, Cancel, View Options and opening the desktop. No schedule was applied.
 
 - Eleven Swift tests passed with the socket subscription enabled, including independent sort field and direction changes. In a native test window the menu switched from Port descending to Memory descending across 11 live ports. The desktop reversed the order and retained selection. Light and dark captures under `build/evidence/sort/` include the compact toolbar.
 
