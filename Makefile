@@ -44,9 +44,10 @@ test-app:
 	$(SWIFT) test --package-path $(MAC)
 
 package: build-cli build-app
-	mkdir -p build/dist/Lightkeeper
+	mkdir -p build/dist/Lightkeeper/docs
 	ditto build/Lightkeeper.app build/dist/Lightkeeper/Lightkeeper.app
 	cp $(CLI) $(PACKAGING)/service.sh README.md build/dist/Lightkeeper/
+	cp docs/cli.md docs/development.md docs/ports.md docs/projects.md docs/service.md build/dist/Lightkeeper/docs/
 	ditto -c -k --keepParent build/dist/Lightkeeper build/Lightkeeper.zip
 
 test-package: package

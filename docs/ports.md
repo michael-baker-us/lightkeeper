@@ -1,0 +1,54 @@
+[Lightkeeper](../README.md)
+
+# Ports and schedules
+
+## Mac menu bar
+
+Click the lighthouse beside the port count to open Lightkeeper. Choose **Ports** to see listeners. In that tab, **All** shows **Scheduled** and **No limit** together. Click the magnifying glass or press **⌘F** to find a port, repo, process, PID or branch. Press **Escape** to clear and close search.
+
+- **Inspect a port.** Click a row to see the PID, every port owned by the process and any scheduled stop. Choose **Inspect port** to open that listener in the desktop window. **Open Lightkeeper** opens the window without requesting a particular port.
+- **Use quick actions.** Right-click a listener in the menu or desktop list to copy its URL or address, open a recognized local web server in your browser or reveal its project directory in Finder. Expand groups to choose a specific port. The desktop inspector offers the same actions.
+- **Schedule a stop.** Choose **Set schedule** for a new Lease or Curfew. Check the proposed time before applying. Under **Edit schedule**, choose **No limit** and then **Remove stop** to keep a process running. **Cancel** discards the draft. **Stop now** is separate and asks for confirmation.
+- **Reveal protected ports.** Click the shield to include read-only ports in **All**. Your search stays in place. Choose **Protected** to see only those ports. Click the shield again to hide them.
+- **Arrange the list.** Open **View** to change the sort field, reverse the order with the arrow, group by repository or show full process names. Click **View** again to close the controls. In both the menu bar and the desktop window, **View** stays open or closed as you switch tabs. Each tab keeps its own sort and grouping settings. Desktop column headings also support sorting. Search and status filters are local to each view. Sorting, grouping, full names and protected visibility are shared.
+
+Green means **No limit**, blue means **Lease**, violet means **Curfew**, and amber means **Protected**. In the final two minutes the badge turns red and shows a countdown. A dot appears on the menu bar lighthouse when the next scan shows a stop due within two minutes. An exclamation mark signals an offline service or partial scan.
+
+Use the **…** menu for Settings and Quit. Closing the client leaves committed deadlines with the service.
+
+## Network indicators
+
+A globe beside an owner on Mac or an `*` before a terminal port means the listener binds to a non-loopback address, including wildcards such as `0.0.0.0` or `::`. Other devices may be able to reach it. Lightkeeper reads the existing socket addresses without probing the network or checking firewall rules. Protection and schedules are independent of network access. Use `ls` for the **BIND** column or `inspect PORT` for details.
+
+Web actions use a loopback HTTP URL for a recognized web process with a supported local or wildcard binding on the selected port. Otherwise, copying uses the first bound address for that port. In the demo you can copy sample addresses, and browser and Finder launches are disabled.
+
+## Group ports by project
+
+Ports in the same Git worktree share a row. Outside Git, only ports on the same process are grouped. Search filters listeners before grouping. A single match stays directly selectable. Each group shows the distinct ports, memory counted once per process and the earliest scheduled stop. A trailing `+` on memory means some measurements are unavailable.
+
+Group headers are read-only. Select a port to schedule or stop its process. The action affects every port on that process, including any hidden by a filter.
+
+## Scheduling
+
+A schedule applies to the **whole process**, including any ports hidden by filters. Check the owner, PID and affected ports before confirming. The [local service](service.md) keeps enforcing saved deadlines after you close the app or dashboard.
+
+**No limit** leaves the process alone. **Lease** counts whole minutes or hours from confirmation, from 1m through 8760h. **Curfew** resolves the next future local HH:MM once, rejects clock gaps and uses the first future occurrence in a repeated hour. Deadlines are absolute and include sleep. A new schedule replaces the previous one. Release removes it without sending a signal.
+
+The following commands affect **real processes**. Run one at a time from the repository root. In the extracted package, use `./lightkeeper` instead of `./build/lightkeeper`.
+
+```sh
+./build/lightkeeper lease 5173 45m
+./build/lightkeeper at 5173 18:00
+./build/lightkeeper release 5173
+./build/lightkeeper stop 5173
+```
+
+A port is only a lookup key. For shared ports choose `--target ID` from `ls --json`. Unattended lease, at and stop require both `--target ID` and `--yes`. They authorize **all** current endpoints of that process. A timeout can mean the service already committed. Refresh before deciding again.
+
+Exit codes are 0 success, 1 runtime failure, 2 bad input, 3 missing or ambiguous owner, 4 protected or stale, and 5 service unavailable.
+
+## Safety and scope
+
+The Go service reads listening sockets using the system lsof and enriches each PID with Darwin process metadata. Git HEAD is read directly. Command summaries use a short allowlist and omit arguments. Observability depends on macOS permissions. System processes, databases, other users, ambiguous shared sockets and unverified runtimes are read-only. The initial eligibility list covers recognized local Node server.js, server.cjs and server.mjs entry points, Vite, Next dev and Python http.server. A wrapper, renamed process, path with spaces or supervisor may prevent recognition. Detection works independently of eligibility.
+
+The service checks the boot session, UID, PID, microsecond start time, executable path, working context, eligibility, revision and complete endpoint set. It persists a delivery marker before one SIGTERM to the verified positive PID. It never escalates, stops groups or follows replacements. There is a small race between final verification and PID signaling. Processes can ignore SIGTERM or restart under supervision. Check the reported outcome after five seconds.

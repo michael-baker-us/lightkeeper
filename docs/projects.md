@@ -1,0 +1,85 @@
+[Lightkeeper](../README.md)
+
+# Projects and Git
+
+Open **Projects** in the menu bar or desktop window, or press **Tab** in the [terminal dashboard](cli.md#project-keys). Select a project to see its branch, Git changes and listening ports. Select a listener to inspect it in **Ports**. You can also open the project folder in Finder, Terminal or VS Code.
+
+| Filter | Projects shown |
+| --- | --- |
+| All | Visible projects, including idle repositories |
+| Running | Projects with visible listening ports |
+| Changed | Repositories with staged, modified, untracked or conflicted files |
+| Pinned | Bookmarked worktrees |
+
+Open **Projects → View** in the menu bar or desktop window. **Sort by** offers Priority (pinned, then running, then idle), Name, Folder, Branch, Ports (count), Memory, Changes (local Git change count) and Last activity (latest commit time). The arrow reverses the order. **Group by** offers Folder, Activity (running or idle), Branch, Git status and None. Folder groups use the complete parent path, so identically named folders stay separate. Click a group heading to fold it or the double chevron to fold or expand all groups. Search and filter changes reveal matching rows. The two Mac views share these settings for the session, independently of Ports.
+
+## Inspect a repository
+
+Select a project in the desktop window to see its Git status and running ports side by side with the list. The menu bar and narrow windows expand details inline. Each row shows the age of the latest commit on the checked-out branch. For recent commits first, choose **View → Sort by → Last activity** and the down arrow.
+
+- **↑** counts commits ahead of the local upstream ref. **↓** counts commits behind. Both together indicate diverging branches. A dashed circle means there is no upstream. Click the branch name in the inspector to copy it.
+- Open **Changed files** for the file list and additions and deletions. Totals cover net tracked text edits against HEAD. Binary files, unresolved conflicts and untracked content are excluded from line totals. Before the first commit only staged lines count. The summary and expanded list count individual files, including untracked files inside new folders. The bar includes staged and unstaged edits to the same file in both categories.
+- **M** means modified, **A** added, **D** deleted, **R** renamed, **?** untracked and **!** conflicted. Two letters indicate both index and working tree changes. Click an available file to open it in VS Code.
+- Expand **Last commit** for the six most recent commits. Lightkeeper loads the file list and history together on request, with a four-second limit. Refresh to clear cached details.
+- **GitHub** or **GitLab** opens the repository page for recognized remotes. **Fetch…** asks before contacting the displayed remote and updating its remote-tracking branches. It leaves local branches and the working tree alone. Fetch supports standard HTTPS, SSH and absolute local paths. It runs noninteractively with a 25-second timeout. For custom transports, credentials or an unknown SSH host, use Git in Terminal and refresh Projects.
+
+## Refresh Git status
+
+Use **⌘R** or the refresh arrow in Projects to update Git status on Mac. In the terminal dashboard press **r**. For scripts, `lightkeeper git --json` checks all visible repositories. The quick `lightkeeper projects` report skips status checks on idle, unpinned repositories and marks them with `—` or `git.pending` in JSON.
+
+The bundled CLI reads status on demand via the system Git executable. There is no background Git poll or automatic fetch. Ahead and behind counts compare against locally stored upstream refs. Lightkeeper honors Git’s global ignore file (normally `~/.config/git/ignore`), including `XDG_CONFIG_HOME` and `core.excludesFile` overrides. Only the resolved ignore path is passed to the isolated status check. Counts follow `git status --porcelain -uall --ignore-submodules=all`. A file with both staged and unstaged changes counts once in the total.
+
+The status check skips worktrees with local external clean filters or custom working directories, limits output to 1 MiB per command and times out after 1.5 seconds per worktree or 5 seconds overall. The ordinary port scan continues to read only branch metadata.
+
+## Project discovery
+
+Lightkeeper includes projects with visible listening ports anywhere on your Mac. It uses the Git root when available and otherwise uses the working directory of an unprotected process.
+
+On first launch, the Mac app and live dashboard look for Git worktrees throughout your home folder in the background. The read-only dashboard waits until you open Projects. Lightkeeper caches paths in the owner-only file `~/.portside/worktrees-v1.json`. Opening Projects checks the saved paths and reads Git status for visible worktrees. Discovery never runs on a timer.
+
+Use **Folders** (the folder-plus icon in the menu bar) in Projects.
+
+- **Rescan projects** finds new or moved repositories. A regular refresh reuses the cache.
+- **Add project…** pins one Git worktree anywhere, including on an external drive.
+- **Exclusions → Exclude folder…** skips a directory and its subfolders. Choose an excluded path to include it again. Running and pinned projects remain eligible.
+- **Search locations** lets you add or remove whole directory trees. Changes to locations or exclusions rebuild the index on the next workspace load. Upgrades preserve custom lists, including an empty list. Choose **Use home folder only** to restore the default search location.
+
+Lightkeeper skips `~/Library`, hidden directories including Trash, symlinks, cloud-only placeholders, inaccessible folders, and common app bundles, dependencies, caches and build output. It stops at a Git worktree, except for a home folder that tracks dotfiles. Discovery supports up to 4,096 worktrees. If a scan exceeds the limit, exclude large folders and rescan. The previous complete index stays on disk.
+
+## Hide or pin projects
+
+**Hide a folder** using the eye icon on a folder heading in **Projects → View → Group by → Folder**, or right-click the heading and choose **Hide folder**. You can also use **Folders → Hide folder…** without grouping. This hides current and future projects in the entire subtree, including pins and running projects. Click the eye beside the hidden count to reveal them temporarily. Use the eye on the folder heading or **Folders → Hidden folders** to restore a folder. Separately hidden projects and subfolders stay hidden.
+
+To hide a project, right-click it and choose **Hide project**, or expand it and click **Hide**. The app, dashboard and both CLI reports share this preference. Click the eye button beside the hidden count to include hidden projects temporarily. Choose **Unhide** to restore one permanently. Hiding applies to the worktree path and leaves pins, files, ports and schedules alone. The protected port filter is independent.
+
+Pinned worktrees appear first by default. The menu, window and CLI share up to 64 pins in `~/.portside/projects.json`. **Unpin** removes only that bookmark. Active and automatically discovered projects stay listed unless hidden. Linked worktrees are separate projects. Memory counts each process once across its ports.
+
+## Project commands
+
+Run these examples individually from the repository root. In the extracted package, replace `./build/lightkeeper` with `./lightkeeper`.
+
+```sh
+./build/lightkeeper projects
+./build/lightkeeper git details .  # One worktree, including files and recent history
+./build/lightkeeper git details . --json
+./build/lightkeeper git
+./build/lightkeeper git --json
+./build/lightkeeper rescan          # Find new and moved repositories
+./build/lightkeeper folders         # List locations and exclusions
+./build/lightkeeper folders hide ~/Downloads
+./build/lightkeeper folders unhide ~/Downloads
+./build/lightkeeper folders exclude ~/Downloads
+./build/lightkeeper folders include ~/Downloads
+./build/lightkeeper folders add /Volumes/Work
+./build/lightkeeper folders remove /Volumes/Work
+./build/lightkeeper folders reset   # Search the home folder only
+./build/lightkeeper hide .          # Hide this project across views and reports
+./build/lightkeeper projects --show-hidden
+./build/lightkeeper git --show-hidden
+./build/lightkeeper unhide .
+./build/lightkeeper pin .           # Bookmark this working tree
+./build/lightkeeper unpin .         # Remove its bookmark
+./build/lightkeeper --demo=stack projects
+```
+
+The CLI also supports `lightkeeper git fetch PATH REMOTE DESTINATION --yes`. Use the exact `status.remote.name` and `status.remote.destination` from `git details PATH --json` after reviewing the destination. Lightkeeper rechecks the configured remote before fetching.
