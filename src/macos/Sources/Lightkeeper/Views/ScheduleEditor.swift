@@ -3,6 +3,7 @@ import SwiftUI
 struct ScheduleEditor: View {
   @EnvironmentObject var store: Store
   let t: Target
+  let inlineStop: Bool
   @State private var editing: Bool
   @State private var mode: Mode
   @State private var input: String
@@ -12,8 +13,9 @@ struct ScheduleEditor: View {
   @State private var review = false
   @State private var revision: Int64
   @State private var sent = false
-  init(_ target: Target, now: Date, editing: Bool = false) {
+  init(_ target: Target, now: Date, editing: Bool = false, inlineStop: Bool = false) {
     t = target
+    self.inlineStop = inlineStop
     _editing = State(initialValue: editing)
     _mode = State(initialValue: target.schedule.mode == .none ? .lease : target.schedule.mode)
     _input = State(initialValue: Self.minutes(target, now))
@@ -119,6 +121,21 @@ struct ScheduleEditor: View {
             }.buttonStyle(PanelButtonStyle(primary: true))
               .disabled(mode == .lease && seconds == nil || mode == .curfew && preview == nil
                         || mode == .none && t.schedule.mode == .none)
+          } else if inlineStop && asking {
+            // Keep Cancel under the original click so a double click cannot confirm.
+            Text("Stop \(t.owner)?").font(Panel.heading).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 0)
+            Button(role: .destructive) {
+              asking = false
+              submit(true)
+            } label: {
+              Text("Stop process").foregroundStyle(PortStyle.danger.ink)
+                .panelControl(fill: PortStyle.danger.fill)
+            }.buttonStyle(.plain).fixedSize()
+              .accessibilityHint("Send SIGTERM to PID \(t.pid) on \(t.scope)")
+            Button(role: .cancel) { asking = false } label: {
+              Text("Cancel").panelControl(width: 64)
+            }.buttonStyle(.plain).fixedSize()
           } else {
             Button(t.schedule.mode == .none ? "Set schedule…" : "Edit schedule…") {
               reset()
@@ -126,17 +143,17 @@ struct ScheduleEditor: View {
               editing = true
             }.buttonStyle(PanelButtonStyle(primary: true))
             Spacer()
-            Button(role: .destructive) { asking = true } label: {
-              Text("Stop now…").font(Panel.control).frame(height: Panel.target)
-                .contentShape(Rectangle())
-            }.buttonStyle(.plain).foregroundStyle(PortStyle.danger.ink)
+            if inlineStop {
+              stopButton
+            } else {
+              stopButton.alert("Stop \(t.owner) now?", isPresented: $asking) {
+                Button("Cancel", role: .cancel) {}
+                Button("Stop process", role: .destructive) { submit(true) }
+              } message: {
+                Text("Send SIGTERM to PID " + String(t.pid) + " on " + t.scope + ".")
+              }
+            }
           }
-        }
-        .alert("Stop \(t.owner) now?", isPresented: $asking) {
-          Button("Cancel", role: .cancel) {}
-          Button("Stop process", role: .destructive) { submit(true) }
-        } message: {
-          Text("Send SIGTERM to PID " + String(t.pid) + " on " + t.scope + ".")
         }
       }
     }.font(Panel.detail).controlSize(.small)
@@ -150,7 +167,15 @@ struct ScheduleEditor: View {
         reset()
         sent = false
       }
-      .onChange(of: store.connected) { if !store.connected { asking = false } }
+      .onChange(of: store.usable) { if !store.usable { asking = false } }
+      .onDisappear { asking = false }
+  }
+
+  private var stopButton: some View {
+    Button(role: .destructive) { asking = true } label: {
+      Text("Stop now…").font(Panel.control).frame(height: Panel.target)
+        .contentShape(Rectangle())
+    }.buttonStyle(.plain).foregroundStyle(PortStyle.danger.ink)
   }
 
   @ViewBuilder private var draft: some View {
