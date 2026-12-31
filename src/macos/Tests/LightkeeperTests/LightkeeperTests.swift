@@ -103,6 +103,32 @@ final class LightkeeperTests: XCTestCase {
     }
   }
 
+  func testProjectHelperFollowsRenamedParentFolder() throws {
+    let files = FileManager.default
+    let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let original = root.appendingPathComponent("old checkout")
+    let bundle = original.appendingPathComponent("Lightkeeper.app")
+    let helpers = bundle.appendingPathComponent("Contents/Helpers")
+    try files.createDirectory(at: helpers, withIntermediateDirectories: true)
+    defer { try? files.removeItem(at: root) }
+    let stub = helpers.appendingPathComponent("lightkeeper")
+    try Data("#!/bin/sh\necho \"$@\"\n".utf8).write(to: stub)
+    try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stub.path)
+    let helper = WorkspaceClient.BundledHelper(bundleURL: bundle)
+    let previous = try helper.executable()
+
+    try files.moveItem(at: original, to: root.appendingPathComponent("renamed checkout"))
+    XCTAssertFalse(files.fileExists(atPath: previous.path))
+    let moved = try helper.executable()
+    let data = try WorkspaceClient.run(["git", "--json", "--workspace"], helper: moved)
+    XCTAssertEqual(String(decoding: data, as: UTF8.self), "git --json --workspace\n")
+
+    try files.removeItem(at: moved)
+    XCTAssertThrowsError(try helper.executable()) { error in
+      XCTAssertTrue(error.localizedDescription.contains("Reopen Lightkeeper"))
+    }
+  }
+
   @MainActor func testProjectsOpenByDefault() throws {
     let store = Store(preview: try Snapshot.example())
     XCTAssertEqual(MenuPanel().section, .projects)

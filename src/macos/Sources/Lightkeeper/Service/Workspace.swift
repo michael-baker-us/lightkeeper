@@ -69,11 +69,35 @@ struct WorkspaceSnapshot: Decodable {
 // The embedded CLI keeps discovery, pin writes and Git parsing in one place.
 // It exits after each request. No process is started by a port refresh.
 enum WorkspaceClient {
-  static func run(_ args: [String], helper: URL = Bundle.main.bundleURL
-    .appendingPathComponent("Contents/Helpers/lightkeeper")) throws -> Data {
+  // Bundle.main retains its launch path. A file reference follows the app if
+  // its enclosing folder is renamed, without searching PATH for another CLI.
+  struct BundledHelper {
+    private let launchURL: URL
+    private let reference: CFURL?
+
+    init(bundleURL: URL) {
+      launchURL = bundleURL
+      reference = CFURLCreateFileReferenceURL(nil, bundleURL as CFURL, nil)?.takeRetainedValue()
+    }
+
+    func executable() throws -> URL {
+      let bundle = reference.flatMap {
+        CFURLCreateFilePathURL(nil, $0, nil)?.takeRetainedValue() as URL?
+      } ?? launchURL
+      let url = bundle.appendingPathComponent("Contents/Helpers/lightkeeper")
+      guard FileManager.default.isExecutableFile(atPath: url.path) else {
+        throw Failure(message: "Project helper unavailable. Reopen Lightkeeper or reinstall the app.")
+      }
+      return url
+    }
+  }
+
+  private static let bundled = BundledHelper(bundleURL: Bundle.main.bundleURL)
+
+  static func run(_ args: [String], helper: URL? = nil) throws -> Data {
     let process = Process()
     let output = Pipe()
-    process.executableURL = helper
+    process.executableURL = try helper ?? bundled.executable()
     process.arguments = args
     process.standardInput = FileHandle.nullDevice
     process.standardOutput = output
