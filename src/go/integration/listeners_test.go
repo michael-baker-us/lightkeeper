@@ -76,7 +76,7 @@ for(let i=0;i<2;i++){let s=net.createServer().listen(0,'127.0.0.1',()=>console.l
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	finished := make(chan error, 1)
-	go func() { finished <- transport.Serve(ctx, l, engine) }()
+	go func() { finished <- transport.Serve(ctx, l, engine, 15*time.Second) }()
 	defer func() {
 		cancel()
 		if err := <-finished; err != nil {

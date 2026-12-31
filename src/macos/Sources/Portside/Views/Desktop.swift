@@ -58,6 +58,9 @@ struct Desktop: View {
       Divider()
       Health()
     }.searchable(text: $query, prompt: "Port, repo or process")
+      .onChange(of: store.display.hideProtected) {
+        if store.display.hideProtected && filter == .protected { filter = .all }
+      }
       .onChange(of: list.map(\.id), initial: true) { selected = active?.id }
       .onAppear { store.visible("desktop", true) }.onDisappear { store.visible("desktop", false) }
       .tint(.brand)
@@ -71,16 +74,17 @@ struct Desktop: View {
     }
     return VStack(alignment: .leading, spacing: 9) {
       HStack(spacing: 3) {
-        ForEach(Filter.allCases, id: \.self) { f in
+        let filters = Filter.allCases.filter { !store.display.hideProtected || $0 != .protected }
+        ForEach(filters, id: \.self) { f in
           Button {
             filter = f
           } label: {
-            Text(f.rawValue).font(.callout.weight(.medium)).foregroundStyle(
-              filter == f ? Color.brand : Color.secondary
-            )
-            .padding(.horizontal, 10).padding(.vertical, 6).background(
-              filter == f ? Color.brand.opacity(0.12) : Color.clear,
-              in: RoundedRectangle(cornerRadius: 8))
+            Text(f == .all && store.display.hideProtected ? "Unprotected" : f.rawValue)
+              .font(.callout.weight(.medium))
+              .foregroundStyle(filter == f ? Color.brand : Color.secondary)
+              .padding(.horizontal, 10).padding(.vertical, 6).background(
+                filter == f ? Color.brand.opacity(0.12) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 8))
           }.buttonStyle(.plain).accessibilityAddTraits(filter == f ? .isSelected : [])
         }
         Spacer()
@@ -147,6 +151,10 @@ struct Desktop: View {
             }
             .onKeyPress("g") {
               store.display.grouped.toggle()
+              return .handled
+            }
+            .onKeyPress("h") {
+              store.display.hideProtected.toggle()
               return .handled
             }
             .onMoveCommand { dir in

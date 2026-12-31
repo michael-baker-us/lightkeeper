@@ -6,6 +6,7 @@ struct ViewOptionsMenu: View {
     Menu {
       Toggle("Show Full Process Names", isOn: $store.display.fullProcess)
       Toggle("Group by Repository", isOn: $store.display.grouped)
+      Toggle("Hide Protected Ports", isOn: $store.display.hideProtected)
       Divider()
       Picker(
         "Sort By",
@@ -25,7 +26,8 @@ struct ViewOptionsMenu: View {
     } label: {
       Image(systemName: "slider.horizontal.3")
         .foregroundStyle(
-          store.display.grouped || store.display.fullProcess ? Color.brand : Color.secondary
+          store.display.grouped || store.display.fullProcess || store.display.hideProtected
+            ? Color.brand : Color.secondary
         )
         .frame(width: 24, height: 22)
     }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()

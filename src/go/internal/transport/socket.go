@@ -41,6 +41,8 @@ type Listener struct {
 	lock *os.File
 }
 
+var ErrLocked = errors.New("Portside lock unavailable")
+
 func (l *Listener) Close() error { err := l.UnixListener.Close(); l.lock.Close(); return err }
 func Listen(dir string) (*Listener, error) {
 	if !filepath.IsAbs(dir) || len(path(dir)) >= 104 || os.Geteuid() == 0 {
@@ -63,8 +65,14 @@ func Listen(dir string) (*Listener, error) {
 			f.Close()
 		}
 	}()
-	if service.Private(name, 0, 0600) != nil || unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
-		return nil, errors.New("Portside lock unavailable")
+	if err := service.Private(name, 0, 0600); err != nil {
+		return nil, err
+	}
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		if errors.Is(err, unix.EWOULDBLOCK) {
+			return nil, ErrLocked
+		}
+		return nil, err
 	}
 	sock := path(dir)
 	if e := service.Private(sock, os.ModeSocket, 0600); e == nil {

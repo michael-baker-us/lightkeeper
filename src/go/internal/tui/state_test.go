@@ -110,7 +110,7 @@ func TestResponsive(t *testing.T) {
 	m.filter()
 	wait := make(chan struct{})
 	defer close(wait)
-	m.read = func(context.Context) (model.Snapshot, string, error) { <-wait; return model.Snapshot{}, "", nil }
+	m.read = func(context.Context, bool) (model.Snapshot, string, error) { <-wait; return model.Snapshot{}, "", nil }
 	cmd := m.scan()
 	go cmd()
 	start := time.Now()

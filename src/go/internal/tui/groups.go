@@ -134,7 +134,7 @@ func GroupedRows(s model.Snapshot, query string, order int) []Row {
 
 func (m *state) groupedRows(query string) []Row {
 	var rows []Row
-	for _, r := range GroupedRows(m.s, query, m.order) {
+	for _, r := range GroupedRows(m.list, query, m.order) {
 		rows = append(rows, r)
 		if r.Group != nil && m.expanded[r.key()] {
 			rows = append(rows, r.Group.Members...)

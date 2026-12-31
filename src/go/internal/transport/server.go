@@ -12,11 +12,12 @@ import (
 )
 
 type server struct {
-	mu     sync.Mutex
-	engine *service.Engine
-	subs   map[chan model.Snapshot]bool
-	wake   chan struct{}
-	demand time.Time
+	mu        sync.Mutex
+	engine    *service.Engine
+	subs      map[chan model.Snapshot]bool
+	wake      chan struct{}
+	demand    time.Time
+	idleSince time.Time
 }
 
 func (s *server) publish() {
@@ -28,16 +29,19 @@ func (s *server) publish() {
 		ch <- s.engine.Snapshot
 	}
 }
+func (s *server) touch() {
+	s.idleSince = time.Now()
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
 func (s *server) dispatch(ctx context.Context, q model.Request) (any, *model.Fault, chan model.Snapshot) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	eng := s.engine
-	defer func() {
-		select {
-		case s.wake <- struct{}{}:
-		default:
-		}
-	}()
+	defer s.touch()
 	if ctx.Err() != nil {
 		return nil, model.Err("unavailable", "Request expired"), nil
 	}
@@ -104,7 +108,12 @@ func (s *server) handle(ctx context.Context, c *net.UnixConn) {
 			cancel()
 		}
 		if sub != nil {
-			defer func() { s.mu.Lock(); delete(s.subs, sub); s.mu.Unlock() }()
+			defer func() {
+				s.mu.Lock()
+				delete(s.subs, sub)
+				s.touch()
+				s.mu.Unlock()
+			}()
 		}
 		if send(c, response{V: 1, ID: model.Clean(q.ID), OK: f == nil, Result: result, Error: f}) != nil {
 			return
@@ -143,7 +152,7 @@ func (s *server) period() time.Duration {
 	}
 	return 30 * time.Second
 }
-func (s *server) loop(ctx context.Context) {
+func (s *server) loop(ctx context.Context, cancel context.CancelFunc, idleTimeout time.Duration) {
 	timer := time.NewTimer(0)
 	defer timer.Stop()
 	var retry time.Time
@@ -172,17 +181,36 @@ func (s *server) loop(ctx context.Context) {
 			delay = min(delay, time.Second)
 		}
 		delay = max(delay, time.Until(retry))
+		if idleTimeout > 0 {
+			if len(s.subs) > 0 || e.HasWork() {
+				s.idleSince = time.Time{}
+			} else {
+				if s.idleSince.IsZero() {
+					s.idleSince = time.Now()
+				}
+				remaining := idleTimeout - time.Since(s.idleSince)
+				if remaining <= 0 {
+					// Serialize shutdown with dispatch so no new work can commit.
+					cancel()
+					s.mu.Unlock()
+					return
+				}
+				delay = min(delay, remaining)
+			}
+		}
 		s.mu.Unlock()
 		timer.Reset(delay)
 	}
 }
-func Serve(ctx context.Context, l *Listener, e *service.Engine) error {
+
+// An idleTimeout of zero keeps foreground and launchd services running.
+func Serve(ctx context.Context, l *Listener, e *service.Engine, idleTimeout time.Duration) error {
 	ctx, cancel := context.WithCancel(ctx)
 	s := server{engine: e, subs: map[chan model.Snapshot]bool{}, wake: make(chan struct{}, 1)}
 	var wg sync.WaitGroup
 	defer func() { cancel(); wg.Wait() }()
 	wg.Go(func() { <-ctx.Done(); l.UnixListener.Close() })
-	wg.Go(func() { s.loop(ctx) })
+	wg.Go(func() { s.loop(ctx, cancel, idleTimeout) })
 	slots := make(chan struct{}, 32)
 	for {
 		c, err := l.AcceptUnix()

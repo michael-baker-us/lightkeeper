@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"text/tabwriter"
+	"time"
 
 	"github.com/charmbracelet/x/term"
 
@@ -29,32 +30,40 @@ func problem(e *model.Fault) int {
 	return fail(code, e.Message)
 }
 
-const usage = `portside [--demo | --demo=stack] [--group] [--full-process]
-portside ls [--group | --json]
+const usage = `portside [--read-only | --demo | --demo=stack] [--group] [--full-process] [--hide-protected]
+portside ls [--group | --json] [--hide-protected]
 portside inspect PORT [--target ID] [--json]
 portside {lease PORT 45m | at PORT HH:MM | release PORT | stop PORT} [--target ID --yes]
 portside daemon
 
-  --full-process  Show full process names. Press p to toggle.
-  --group         Group by Git worktree or process. Press g in the dashboard to toggle.
-  --demo=stack    Try a project with ten simulated ports.`
+  Live mode starts the local service automatically.
+  --read-only       Start with changes disabled. Press m to toggle live mode.
+  --hide-protected  Hide protected ports. Press h to show them again.
+  --full-process    Show full process names. Press p to toggle.
+  --group           Group by Git worktree or process. Press g in the dashboard to toggle.
+  --demo=stack      Try a project with ten simulated ports.`
 
 func run(args []string) int {
 	interactive := term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd()) && os.Getenv("TERM") != "dumb"
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var sim *demo.Demo
-	var yes, jsonMode, grouped, fullProcess bool
+	var yes, jsonMode bool
+	var options tui.Options
 	var id string
 	var rest []string
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--yes":
 			yes = true
+		case "--read-only":
+			options.ReadOnly = true
+		case "--hide-protected":
+			options.HideProtected = true
 		case "--full-process":
-			fullProcess = true
+			options.FullProcess = true
 		case "--group":
-			grouped = true
+			options.Grouped = true
 		case "--demo=stack":
 			sim = demo.Stack()
 		case "--demo":
@@ -74,27 +83,36 @@ func run(args []string) int {
 			rest = append(rest, args[i])
 		}
 	}
-	if fullProcess && (jsonMode || len(rest) > 0 && rest[0] != "ls") {
+	if options.ReadOnly && (sim != nil || jsonMode || yes || id != "" || len(rest) != 0) {
+		return fail(2, "--read-only is for the real dashboard only")
+	}
+	if options.HideProtected && len(rest) > 0 && rest[0] != "ls" {
+		return fail(2, "--hide-protected is available for the dashboard and ls only")
+	}
+	if options.FullProcess && (jsonMode || len(rest) > 0 && rest[0] != "ls") {
 		return fail(2, "--full-process is available for the dashboard and plain ls only")
 	}
-	if grouped && (jsonMode || len(rest) > 0 && rest[0] != "ls") {
+	if options.Grouped && (jsonMode || len(rest) > 0 && rest[0] != "ls") {
 		return fail(2, "--group is available for the dashboard and plain ls only")
 	}
 	if len(rest) > 0 && sim == nil && !jsonMode {
 		switch rest[0] {
 		case "daemon":
 			if len(args) == 1 {
-				return daemon()
+				return daemon(0)
+			}
+			if len(args) == 2 && args[1] == "--on-demand" {
+				return daemon(15 * time.Second)
 			}
 		case "at", "lease", "release", "stop":
-			return mutate(rest, id, yes, interactive)
+			return mutate(ctx, rest, id, yes, interactive)
 		}
 	}
 	if yes {
 		return fail(2, usage)
 	}
 	if len(rest) == 0 && interactive && !jsonMode && id == "" {
-		if err := tui.Run(ctx, sim, read, write, grouped, fullProcess); err != nil {
+		if err := tui.Run(ctx, sim, read, write, options); err != nil {
 			return fail(1, err.Error())
 		}
 		return 0
@@ -124,10 +142,13 @@ func run(args []string) int {
 		s = sim.S
 	} else {
 		var e error
-		s, _, e = read(ctx)
+		s, _, e = read(ctx, false)
 		if e != nil {
 			return fail(1, e.Error())
 		}
+	}
+	if options.HideProtected {
+		s = s.WithoutProtected()
 	}
 	now := s.At.In(s.Location())
 	if p != 0 {
@@ -154,7 +175,7 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, s.Notice)
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 1, 3, ' ', 0)
-	if grouped {
+	if options.Grouped {
 		fmt.Fprintln(w, "PROJECT\tPORTS\tPROCS\tRSS\tTIMED\tPROTECTED\tNEXT IN\tWORKTREE")
 		for _, row := range tui.GroupedRows(s, "", 0) {
 			ports, procs, timed, protected := strconv.Itoa(row.Port), 1, 0, 0

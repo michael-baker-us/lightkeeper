@@ -26,10 +26,19 @@ func (m *state) scopeFits() bool {
 
 func (m *state) footer() []string {
 	if m.mode == "help" {
+		keys := " j/k ↑↓ select   / search   s sort"
+		if m.sim == nil {
+			keys += "   m mode"
+		}
+		actions := " l lease   c curfew   r release   x stop"
+		if !m.writable() {
+			actions = " Read only · m to enable live controls"
+		}
 		return []string{
-			m.c(" j/k ↑↓ select   / search   s sort", cyan),
+			m.c(keys, cyan),
 			m.c(" g group   p full names   Enter open   ← fold", cyan),
-			m.c(" l lease   c curfew   r release   x stop", cyan),
+			m.c(" h hide or show protected ports", cyan),
+			m.c(actions, cyan),
 			m.c(" Space freeze RSS   Esc back   q quit", dim),
 		}
 	}
@@ -61,7 +70,7 @@ func (m *state) footer() []string {
 	}
 	note := "No scheduled stops"
 	var end *time.Time
-	for _, t := range m.s.Targets {
+	for _, t := range m.list.Targets {
 		d := t.Schedule.Deadline
 		if d != nil && (end == nil || d.Before(*end)) {
 			end = d
@@ -70,12 +79,16 @@ func (m *state) footer() []string {
 	}
 	col := mint
 	if t := m.sel(); t.Group != nil {
-		note = "Enter expand · select a port to edit"
+		note = "Enter expand · select a port for details"
 		if m.expanded[t.key()] {
 			note = "Enter collapse · ↓ select a port"
 		}
 	} else if t.child {
 		note = "← collapse · Enter details   ·   " + note
+	}
+	if m.status == "READ ONLY" {
+		note = "Direct scan · press m to start live mode"
+		col = gold
 	}
 	if m.s.Partial {
 		note = "Some processes are hidden · scan incomplete"
@@ -84,6 +97,9 @@ func (m *state) footer() []string {
 	if m.status == "STALE" {
 		note = "Stale · reconnecting"
 		col = gold
+	}
+	if m.enablingLive || m.starting {
+		note = "Connecting to service…"
 	}
 	if m.busy {
 		note = "Waiting for service…"
@@ -102,8 +118,25 @@ func (m *state) footer() []string {
 	if m.fullProcess {
 		processLabel = "compact"
 	}
-	actions := [][2]string{{"↑↓", "move"}, {"/", "find"}, {"s", "sort"}, {"g", groupLabel}, {"p", processLabel}}
-	if m.sel().Group == nil {
+	move := "move"
+	if m.w < 64 {
+		move = ""
+	}
+	protectionLabel := "hide protected"
+	if m.hideProtected {
+		protectionLabel = "show protected"
+	}
+	actions := [][2]string{{"↑↓", move}, {"/", "find"}, {"s", "sort"}, {"g", groupLabel}, {"p", processLabel}, {"h", protectionLabel}}
+	if m.sim == nil && !m.busy {
+		mode := "live"
+		if m.writable() {
+			mode = "read only"
+		} else if m.enablingLive {
+			mode = "cancel"
+		}
+		actions = append(actions, [2]string{"m", mode})
+	}
+	if m.sel().ID != "" && m.writable() {
 		actions = append(actions, [2]string{"l", "lease"}, [2]string{"c", "curfew"}, [2]string{"r", "release"}, [2]string{"x", "stop"})
 	}
 	actions = append(actions, [2]string{"?", "help"}, [2]string{"q", "quit"})
@@ -127,14 +160,20 @@ func (m *state) render() string {
 	if w < 46 || h < 10 {
 		return strings.TrimSpace(pad("q quits · Resize to 60×20", max(0, w)))
 	}
-	count, timed, rss := m.s.Stats()
-	head := m.badge("◐ PORTSIDE", purple) + fmt.Sprintf("  %d ports", count)
+	count, timed, rss := m.list.Stats()
+	head := m.badge("◐ PORTSIDE", purple) + fmt.Sprintf("  %d port", count)
+	if count != 1 {
+		head += "s"
+	}
 	if w >= 66 {
 		head += m.c("  /  ", line) + m.c(fmt.Sprintf("%.2f GiB", float64(rss)/(1<<30)), mint) + m.c("  /  ", line) + m.c(fmt.Sprintf("%d timed", timed), cyan)
 	} else if w >= 55 {
 		head += fmt.Sprintf(" · %d timed", timed)
 	}
 	status := m.status
+	if status == "LIVE" && m.readOnly {
+		status = "READ ONLY"
+	}
 	col := purple
 	if status == "LIVE" {
 		col = mint

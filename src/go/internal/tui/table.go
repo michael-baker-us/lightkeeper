@@ -212,6 +212,12 @@ func (m *state) table(n int, cols tableColumns) []string {
 	if m.grouped {
 		title = "Grouped by repo"
 	}
+	if m.hideProtected {
+		title = "Unprotected"
+		if m.grouped {
+			title += " · by repo"
+		}
+	}
 	if m.query != "" {
 		title += " / " + m.query
 	}
@@ -293,6 +299,12 @@ func (m *state) table(n int, cols tableColumns) []string {
 	}
 	if len(m.rows) == 0 {
 		msg := "No matching ports · Esc clears filter"
+		if m.hideProtected {
+			msg = "No matches · h shows protected ports"
+			if len(m.list.Targets) == 0 {
+				msg = "All ports protected · h shows them"
+			}
+		}
 		if len(m.s.Targets) == 0 {
 			msg = "No listening ports found"
 			if m.s.Schema == 0 {

@@ -8,7 +8,31 @@ import (
 	"portside/internal/model"
 )
 
+func (m *state) toggleMode() tea.Cmd {
+	if m.sim != nil {
+		m.feedback("Demo only · start without --demo for real listeners")
+		return nil
+	}
+	if m.busy {
+		m.feedback("Waiting for the current change to finish")
+		return nil
+	}
+	if m.enablingLive || m.writable() {
+		m.readOnly, m.enablingLive = true, false
+		m.feedback("Read only · existing schedules stay active")
+		return nil
+	}
+	// Never enable actions from a cached snapshot. If a scan is already
+	// running, its result will complete the request.
+	m.readOnly, m.enablingLive = true, true
+	return m.scan()
+}
+
 func (m *state) submit() tea.Cmd {
+	if !m.writable() {
+		m.clear()
+		return nil
+	}
 	r := m.draft
 	label := map[string]string{"lease": "Lease set", "at": "Curfew set", "release": "No limit · still running", "stop": "Graceful stop requested"}[r.Op]
 	m.clear()
@@ -139,8 +163,14 @@ func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
 		m.mode = "help"
 	case " ":
 		m.frozen = !m.frozen
+	case "m":
+		return m.toggleMode()
 	case "p":
 		m.fullProcess = !m.fullProcess
+	case "h":
+		m.clear()
+		m.hideProtected = !m.hideProtected
+		m.filter()
 	case "g":
 		m.clear()
 		m.grouped = !m.grouped
@@ -189,7 +219,9 @@ func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		if !m.writable() {
-			m.feedback("Read only · check the Portside service")
+			if !m.s.Partial && !m.busy && !m.enablingLive {
+				m.feedback("Read only · press m for live mode")
+			}
 			return nil
 		}
 		m.mode = map[string]string{"l": "lease", "c": "at", "r": "release", "x": "stop"}[key]

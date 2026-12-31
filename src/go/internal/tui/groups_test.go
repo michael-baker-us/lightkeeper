@@ -44,6 +44,64 @@ func TestGrouping(t *testing.T) {
 	}
 }
 
+func TestHideProtected(t *testing.T) {
+	m := fixture()
+	press := func(key rune) { m.Update(tea.KeyPressMsg{Code: key, Text: string(key)}) }
+	press('h')
+	press('s')
+	m.accept(m.sim.S, "DEMO")
+	view := m.render()
+	if m.sel().Port != 5173 || len(m.rows) != 4 || !strings.Contains(view, "4 ports") ||
+		!strings.Contains(view, "1.14 GiB") || strings.Contains(view, "PostgreSQL") {
+		t.Fatal(view)
+	}
+	press('l')
+	press('1')
+	press('h')
+	if !m.hideProtected || m.input != "1h" {
+		t.Fatal("hour suffix toggled filter")
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	for _, c := range "/postgres" {
+		press(c)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if len(m.rows) != 0 || !strings.Contains(m.render(), "h shows protected") {
+		t.Fatal(m.render())
+	}
+	press('h')
+	press('x')
+	if len(m.rows) != 1 || m.sel().Port != 5432 || m.sel().Protected == nil || m.draft.Target != "" {
+		t.Fatal("restored listener lost its protection or search was cleared")
+	}
+}
+
+func TestHideProtectedBeforeGrouping(t *testing.T) {
+	m := fixture()
+	s := m.s
+	visible, protected := s.Targets[1], s.Targets[3]
+	protected.Root = visible.Root
+	s.Targets = []model.Target{visible, protected}
+	m.grouped = true
+	m.accept(s, "DEMO")
+	if m.sel().Group == nil || m.sel().Group.Protected != 1 {
+		t.Fatal("missing mixed group")
+	}
+	m.Update(tea.KeyPressMsg{Code: 'h', Text: "h"})
+	if len(m.rows) != 1 || m.sel().Port != 5173 || m.sel().Group != nil || m.sel().Memory() != "342 MiB" {
+		t.Fatal(m.render())
+	}
+	s.Targets = []model.Target{protected}
+	m.accept(s, "DEMO")
+	if len(m.rows) != 0 || m.sel().ID != "" || !strings.Contains(m.render(), "All ports protected") {
+		t.Fatal(m.render())
+	}
+	m.Update(tea.KeyPressMsg{Code: 'h', Text: "h"})
+	if m.sel().Port != 5432 {
+		t.Fatal(m.render())
+	}
+}
+
 func TestGroupBoundaries(t *testing.T) {
 	s := demo.Stack().S
 	a, b := s.Targets[6], s.Targets[7]

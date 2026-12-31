@@ -16,5 +16,5 @@
 │ Stops   Today 16:18:00 -05:00                            │
 ╰──────────────────────────────────────────────────────────╯
  Next stop  Snowshift :5173  ·  16:18:00
- ↑↓ move  / find  s sort  g group  p names  l lease
- c curfew  r release  x stop  ? help  q quit
+ ↑↓   / find  s sort  g group  p names  h hide protected
+ l lease  c curfew  r release  x stop  ? help  q quit

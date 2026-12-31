@@ -91,7 +91,7 @@ struct Snapshot: Decodable {
   let sequence: UInt64
   let capturedAt: Date
   let partial: Bool
-  let targets: [Target]
+  var targets: [Target]
   let notice: String?
   var rows: [Listener] {
     targets.flatMap { t in t.ports.map { Listener(target: t, port: $0) } }.sorted {

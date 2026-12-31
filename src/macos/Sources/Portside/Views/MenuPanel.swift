@@ -19,8 +19,10 @@ struct MenuPanel: View {
             endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 8))
         Text("Portside").font(.system(size: 16, weight: .semibold))
         Spacer()
-        Text("\(store.snapshot?.count ?? 0) listening ports").foregroundStyle(.secondary).font(
-          .callout)
+        let count = store.portCount ?? 0
+        let kind = store.display.hideProtected ? "unprotected" : "listening"
+        Text("\(count) \(kind) port\(count == 1 ? "" : "s")")
+          .foregroundStyle(.secondary).font(.callout)
         ViewOptionsMenu()
       }.padding(.horizontal, 15).padding(.vertical, 12)
       Divider()

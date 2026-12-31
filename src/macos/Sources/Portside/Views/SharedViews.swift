@@ -57,7 +57,12 @@ struct Empty: View {
   var body: some View {
     VStack(spacing: 8) {
       Image(systemName: "network").font(.title).foregroundStyle(Color.brand)
-      Text(store.connected ? "No listening ports found" : "Service unavailable").font(.headline)
+      if store.display.hideProtected && store.snapshot?.targets.isEmpty == false {
+        Text("All listening ports are protected").font(.headline)
+        Button("Show Protected Ports") { store.display.hideProtected = false }
+      } else {
+        Text(store.connected ? "No listening ports found" : "Service unavailable").font(.headline)
+      }
       if let s = store.snapshot {
         Text("Last scan " + s.capturedAt.formatted(date: .omitted, time: .standard))
       }

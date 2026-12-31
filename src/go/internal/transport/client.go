@@ -11,16 +11,20 @@ import (
 	"portside/internal/service"
 )
 
+// Offline means no connection was made. Once connected, failure might mean a
+// request was applied, so clients must never restart and replay that request.
+var Offline = model.Err("unavailable", "Portside service unavailable. Refresh before retrying.")
+
 func Call(dir string, q model.Request, out any) *model.Fault {
-	offline := model.Err("unavailable", "Portside service unavailable. Refresh before retrying.")
 	if service.Private(dir, os.ModeDir, 0700) != nil || service.Private(path(dir), os.ModeSocket, 0600) != nil {
-		return offline
+		return Offline
 	}
 	c, e := net.DialTimeout("unix", path(dir), time.Second)
 	if e != nil {
-		return offline
+		return Offline
 	}
 	defer c.Close()
+	offline := model.Err("unavailable", "Lost connection to Portside. Refresh before retrying.")
 	if !peer(c.(*net.UnixConn)) || send(c, q) != nil {
 		return offline
 	}

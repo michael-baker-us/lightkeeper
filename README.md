@@ -4,10 +4,19 @@ See which TCP ports are listening on your Mac, find the process and Git branch b
 
 ## Try it
 
-With a built checkout, run the following from the repository root. In the extracted archive, use `./portside` and `./Portside.app` in place of the paths under `build/`.
+Open one terminal at the repository root and run the built CLI.
+
+```sh
+./build/portside
+```
+
+The dashboard opens in **LIVE** mode. It reuses the local service or starts it in the background. No installation or second tab is needed. Press **m** to switch to read-only and **q** to quit. For the extracted archive, use `./portside` and `./Portside.app` in place of the paths under `build/`.
+
+To explore without starting a service, use the demo, a read-only dashboard or a one-time query.
 
 ```sh
 build/portside --demo
+build/portside --read-only
 build/portside ls
 build/portside ls --json
 build/portside inspect 5173
@@ -15,20 +24,33 @@ build/portside inspect 5173
 
 The demo starts at 16:00 in New York and selects Snowshift. Type `/snow`, Return, then Return again to see both addresses. Press Esc, type `l45m` and Return to move the deadline to the midpoint of the track. Type `c18:00`, review the local day and offset, then Return. Press `r` to leave the process running. Press Esc to clear the filter and try `x` on PostgreSQL. Press `q` to quit. All demo changes disappear at exit.
 
-Run `build/portside` without flags for real listeners. Without the service, discovery works read-only. The direct scan has no access to persisted schedules. A redirected invocation prints a plain list. The service is required for the native app and all live schedule changes. To try it in the foreground, run this in a separate terminal and leave it open.
+The dashboard and commands that change a schedule or stop a process start the service on demand. It keeps enforcing schedules after you quit, then exits after 15 seconds without clients, scheduled work or pending stop checks. Restarting the service rechecks any saved deadlines, including overdue ones. A redirected invocation prints a plain list.
+
+Open the native app with `open build/Portside.app` while the service is running. The menu and desktop share the same service. For development, `./build/portside daemon` runs a foreground service until Ctrl-C. The optional login service is described below.
+
+## Switch between read-only and live
+
+Start with changes disabled, even when the service is running.
 
 ```sh
-build/portside daemon
+./build/portside --read-only
 ```
 
-In another terminal, open the menu app or the live dashboard.
+Press **m** in the dashboard to switch between **READ ONLY** and **LIVE**. The header shows the current mode. Read-only keeps refreshing, including schedules when connected. It hides and blocks lease, curfew, release and stop actions. The setting applies to this dashboard session only. Existing deadlines stay active.
+
+Live mode requires a complete snapshot from the service. Press **m** to connect or start it. If startup fails, the dashboard stays read-only and shows the reason. A direct scan cannot show schedules. If a live connection drops, pending edits are discarded. Press **m** to reconnect and enable changes again. Demo sessions stay isolated.
+
+## Hide protected ports
+
+Press **h** in the dashboard to hide protected ports. Press **h** again to show them. Start with the filter enabled or apply it to a list from the repository root.
 
 ```sh
-open build/Portside.app
-build/portside
+./build/portside --read-only --hide-protected
+./build/portside ls --hide-protected --group
+./build/portside ls --hide-protected --json
 ```
 
-Click the menu bar count, expand a row, or choose **Open Portside**. The desktop and menu share the same connection. Closing client windows leaves the service running. Ctrl-C in the daemon terminal stops enforcement. An offline service cannot enforce a deadline. On restart, overdue schedules are rechecked before use.
+On Mac, choose **View Options → Hide Protected Ports** in the menu or desktop window, or press **h** with the desktop list focused. Both views share the setting. Protected ports are visible by default each time you launch. The filter applies before search and grouping, so counts and memory totals exclude hidden processes. It leaves schedules and protections unchanged.
 
 ## Show full process names
 
@@ -66,8 +88,10 @@ Group headers are read-only. Select a port to schedule or stop its process. The 
 | ↑ ↓ or j k | Select a listener |
 | / | Filter by port, project, PID, command or branch |
 | s | Sort by port, memory or expiry |
+| m | Switch between read-only and live controls outside the demo |
 | p | Toggle full process names |
 | g | Toggle grouping by Git worktree |
+| h | Hide or show protected ports |
 | → / ← | Expand or collapse a group |
 | Return | Toggle a group, expand details or confirm an edit |
 | l / c / r | Lease, Curfew or release to No limit |
@@ -138,6 +162,6 @@ The cross-client test takes about 65 seconds. Its private service can signal onl
 
 ## Optional per-user service
 
-Stop any foreground daemon first. From the checkout use `make install-service`, or from the extracted package run `sh service.sh enable`. This installs the CLI at `~/Library/Application Support/Portside/portside` and registers `~/Library/LaunchAgents/local.portside.service.plist` for your login. Keep the app and CLI from the same release. No root privileges are required.
+For a persistent service, close clients and let the on-demand service exit once any schedules have finished. Stop any foreground daemon first. From the checkout use `make install-service`, or from the extracted package run `sh service.sh enable`. This installs the CLI at `~/Library/Application Support/Portside/portside` and registers `~/Library/LaunchAgents/local.portside.service.plist` for your login. Keep the app and CLI from the same release. No root privileges are required.
 
 Before uninstalling, review `ls --json`, release each outstanding target you want to cancel, and verify its schedule is none. Use `make disable-service` to unload the agent and remove the registration, or `make uninstall-service` to remove its executable too. In the archive use `sh service.sh disable` or `sh service.sh uninstall`. Quit and remove the app separately. These actions preserve `~/.portside`. A future service start may enforce retained schedules. Remove that directory only after stopping the service and deciding to discard its contents.

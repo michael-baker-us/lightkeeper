@@ -277,3 +277,5 @@ func (e *Engine) Delay(maximum time.Duration) time.Duration {
 }
 
 func (e *Engine) Scheduled() bool { return len(e.active) > 0 }
+
+func (e *Engine) HasWork() bool { return e.Scheduled() || len(e.pending) > 0 }

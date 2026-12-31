@@ -50,6 +50,28 @@ final class PortsideTests: XCTestCase {
       options.items(s.rows.filter { $0.matches("worker") }, expanded: []).first?.processes, 1)
   }
 
+  @MainActor func testHideProtected() throws {
+    var snapshot = try Snapshot.example()
+    let store = Store(preview: snapshot)
+    XCTAssertEqual(store.portCount, 6)
+    store.display.hideProtected = true
+    XCTAssertEqual(store.portCount, 4)
+    XCTAssertEqual(store.rows.map(\.port), [3000, 5173, 5174, 8080])
+    XCTAssertEqual(store.snapshot?.count, 6)
+    store.display.grouped = true
+    store.snapshot = try multiPortSnapshot()
+    let items = store.display.items(store.rows, expanded: [])
+    XCTAssertEqual(store.portCount, 6)
+    XCTAssertEqual(items.count, 4)
+    XCTAssertTrue(items.allSatisfy { $0.protected == 0 })
+    snapshot.targets.removeAll { $0.protectedReason == nil }
+    store.snapshot = snapshot
+    XCTAssertTrue(store.rows.isEmpty)
+    XCTAssertEqual(store.portCount, 0)
+    store.display.hideProtected = false
+    XCTAssertEqual(store.rows.map(\.port), [5432, 7000])
+  }
+
   @MainActor func testFullNameHeight() throws {
     _ = NSApplication.shared
     let target = try XCTUnwrap(multiPortSnapshot().targets.last)
@@ -134,6 +156,9 @@ final class PortsideTests: XCTestCase {
       try render(MenuPanel(openGroups: [key]), "menu-full", 394, 638)
       try render(Desktop(selected: key, openGroups: [key]), "desktop-full", 1000, 650)
       try render(Desktop(selected: key, openGroups: [key]), "narrow-full", 490, 610)
+      store.display.hideProtected = true
+      try render(MenuPanel(), "menu-filtered", 394, 380)
+      try render(Desktop(selected: key), "desktop-filtered", 490, 440)
     }
   }
 }

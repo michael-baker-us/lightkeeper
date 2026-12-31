@@ -11,7 +11,11 @@ import (
 	"portside/internal/model"
 )
 
-type Read func(context.Context) (model.Snapshot, string, error)
+type Options struct {
+	Grouped, FullProcess, ReadOnly, HideProtected bool
+}
+
+type Read func(ctx context.Context, startService bool) (model.Snapshot, string, error)
 type Write func(model.Request) *model.Fault
 type refresh struct {
 	s     model.Snapshot
@@ -27,26 +31,33 @@ type state struct {
 	read                                      Read
 	write                                     Write
 	s                                         model.Snapshot
+	list                                      model.Snapshot
 	now                                       time.Time
 	last                                      time.Time
 	location                                  *time.Location
 	rows                                      []Row
-	grouped, fullProcess                      bool
+	grouped, fullProcess, hideProtected       bool
+	readOnly, enablingLive                    bool
 	expanded                                  map[string]bool
 	member                                    string
 	idx, order, w, h                          int
 	status, mode, input, query, prior, notice string
 	until                                     time.Time
 	draft                                     model.Request
-	busy, reading, frozen                     bool
+	busy, reading, starting, frozen           bool
 	samples                                   []int
 	historyID                                 string
 	sampleAt                                  time.Time
 	paint                                     palette
 }
 
-func Run(ctx context.Context, sim *demo.Demo, read Read, write Write, grouped, fullProcess bool) error {
-	m := &state{ctx: ctx, grouped: grouped, fullProcess: fullProcess, sim: sim, read: read, write: write, paint: colors(), status: "SCANNING", now: time.Now(), last: time.Now()}
+func Run(ctx context.Context, sim *demo.Demo, read Read, write Write, opts Options) error {
+	m := &state{
+		ctx: ctx, sim: sim, read: read, write: write, paint: colors(),
+		grouped: opts.Grouped, fullProcess: opts.FullProcess, readOnly: opts.ReadOnly,
+		hideProtected: opts.HideProtected,
+		status:        "SCANNING", now: time.Now(), last: time.Now(),
+	}
 	if sim != nil {
 		m.accept(sim.S, "DEMO")
 		m.selectRow("demo-snowshift/5173")
@@ -70,7 +81,9 @@ func (m *state) scan() tea.Cmd {
 	}
 	m.reading = true
 	read, ctx := m.read, m.ctx
-	return func() tea.Msg { s, state, err := read(ctx); return refresh{s, state, err} }
+	start := m.enablingLive || m.status == "SCANNING" && !m.readOnly
+	m.starting = start
+	return func() tea.Msg { s, state, err := read(ctx, start); return refresh{s, state, err} }
 }
 
 func (m *state) Init() tea.Cmd { return tea.Batch(timer(), m.scan()) }
@@ -107,10 +120,14 @@ func (m *state) filter() {
 	if m.mode == "find" {
 		q = m.input
 	}
+	m.list = m.s
+	if m.hideProtected {
+		m.list = m.s.WithoutProtected()
+	}
 	if m.grouped {
 		m.rows = m.groupedRows(q)
 	} else {
-		m.rows = Rows(m.s, q, m.order)
+		m.rows = Rows(m.list, q, m.order)
 	}
 	if m.selectRow(old.key()) || old.Group == nil {
 		return
@@ -161,7 +178,7 @@ func (m *state) accept(s model.Snapshot, status string) {
 }
 
 func (m *state) writable() bool {
-	return (m.sim != nil || m.status == "LIVE" && m.write != nil) && !m.s.Partial && !m.busy
+	return !m.readOnly && (m.sim != nil || m.status == "LIVE" && m.write != nil) && !m.s.Partial && !m.busy
 }
 
 func (m *state) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -188,18 +205,37 @@ func (m *state) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, timer()
 	case refresh:
 		m.reading = false
-		if v.err != nil {
+		// A mode switch during passive discovery still needs its own start
+		// attempt if that discovery found no service.
+		if m.enablingLive && !m.starting && v.state == "READ ONLY" {
+			return m, m.scan()
+		}
+		m.starting = false
+		// A direct scan has no schedule data. Keep the last service snapshot
+		// on disconnect and never unlock edits on an automatic reconnect.
+		lost := v.state == "READ ONLY" && (m.status == "LIVE" || m.status == "STALE" && m.s.Sequence > 0)
+		switch {
+		case v.err != nil || lost:
 			m.status = "STALE"
+			m.readOnly = true
 			m.clear()
-			m.feedback(v.err.Error())
-		} else {
-			if v.state == "READ ONLY" && (m.status == "LIVE" || m.status == "STALE" && m.s.Sequence > 0) {
-				m.status = "STALE"
-				m.clear()
-			} else {
-				m.accept(v.s, v.state)
+			if v.err != nil {
+				m.feedback(v.err.Error())
+			}
+		case v.state != "LIVE" || v.s.Partial:
+			m.readOnly = true
+			m.accept(v.s, v.state)
+		default:
+			m.accept(v.s, v.state)
+			if m.enablingLive && m.write != nil {
+				m.readOnly = false
+				m.feedback("Live · scheduling and stops enabled")
 			}
 		}
+		if m.enablingLive && m.readOnly && v.err == nil && !v.s.Partial {
+			m.feedback(v.s.Notice)
+		}
+		m.enablingLive = false
 	case done:
 		m.busy = false
 		m.feedback(v.message)

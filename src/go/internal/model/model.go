@@ -161,6 +161,19 @@ func (t Target) Uptime(now time.Time) string {
 	}
 	return now.Sub(*t.Started).Truncate(time.Second).String()
 }
+
+// WithoutProtected leaves the source intact so a view can restore hidden rows.
+func (s Snapshot) WithoutProtected() Snapshot {
+	visible := make([]Target, 0, len(s.Targets))
+	for _, t := range s.Targets {
+		if t.Protected == nil {
+			visible = append(visible, t)
+		}
+	}
+	s.Targets = visible
+	return s
+}
+
 func (s Snapshot) Stats() (int, int, uint64) {
 	ports := map[int]bool{}
 	timed := 0

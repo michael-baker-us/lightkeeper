@@ -116,6 +116,7 @@ struct ListenerItem: Identifiable {
 struct DisplayOptions {
   var grouped = false
   var fullProcess = false
+  var hideProtected = false
   var column = Column.port
   var ascending = true
 

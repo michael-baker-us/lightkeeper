@@ -1,17 +1,20 @@
 # Portside implementation status
 
-Local macOS build, December 30, 2026. Mac15,13, macOS 26.7.3 arm64, Xcode 26.6, Swift 6.3.3, Go 1.26.12 and Node 22.13.1. The local archive SHA-256 is `e22f191edacc88b9c71ad5bb58731a770b9838ba802cdb0e0bfcaa2b0c9e34ee`.
+Local macOS build, December 30, 2026. Mac15,13, macOS 26.7.3 arm64, Xcode 26.6, Swift 6.3.3, Go 1.26.12 and Node 22.13.1. The local archive SHA-256 is `3ceb4316b2cb8e2ebb15aee57480d77bfb0ad30099ff405ef67a5e0b99e31151`.
 
 Run `build/portside --demo` directly. Go was absent from PATH, so the build used a checksum-verified temporary toolchain. In this workspace, while it exists, use `export PATH=/tmp/portside.nm0BVc/go/bin:$PATH` to rebuild. See [README](../README.md) for the live workflow.
 
 ## Checks passed
 
+- `./build/portside --hide-protected` started live from the checkout with the default service directory, switched to read-only and back, and exited cleanly. The service retired after 15 idle seconds. Automated checks cover concurrent starts, passive discovery, menu subscriptions, startup failure and lease enforcement with all clients closed.
+- Press **h** or start with `--hide-protected` to filter listeners before grouping. A live read-only check at 80 and 140 columns showed one visible development port and restored protected rows with **h**. Seven Swift tests passed with a test service in the build directory. Filtered desktop and menu captures are in `build/evidence/filter/`.
+- The CLI supports `--read-only` and **m** to toggle live controls. Tests cover offline startup, blocked actions, reconnecting with edits disabled and switching modes against a private service.
 - iTerm2 3.7.11 scrollback check in isolated windows. Three same-size resize signals and a width change left four dashboard copies on the prior build and zero after the fix. The grouped demo with search, sorting, expansion, rapid resizing and repeated refreshes also left zero copies. Live read-only discovery preserved the shell markers before and after exit. The PTY regression check in `make test` covers in-place updates, real resizes and terminal restoration.
 - Run `build/portside --demo=stack --group --full-process`, expand Snowshift and toggle **p**. [Grouped terminal capture](../src/go/internal/tui/testdata/grouped-full-80x24.txt). Tests cover long Unicode names at widths 46–120 and ensure sorting, grouping and refresh preserve selection.
 - CLI grouping with `build/portside --demo=stack --group` covers ten ports on three processes. Tests exercise grouping by worktree, fallback by process, sorting, filtering, port selection, protected listeners and stale confirmations. A live check with two temporary Python processes in separate subdirectories of one Git worktree matched all ten ports in `ls --json` to one row in `ls --group`.
 - `gofmt -l src/go`, `make test test-race` and `go -C src/go test ./...`. Includes ten kit cases, DST, restart, simulated wake, storage and identity failures, live Git changes, dual-port SIGTERM and reuse by another child. Real stop tests use a separate identity gate.
 - `python3 tests/integration/check_terminal.py` covered PTY and piped output, edits, resize, interrupts, echo, cursor and screen restoration. `go -C src/go test -count=1 -run TestResponsive -v ./internal/tui` took 57.4 ms for 60 key, sort and render cycles with a blocked adapter and 200 rows. See [100×30](../src/go/internal/tui/testdata/100x30.txt), [80×24](../src/go/internal/tui/testdata/80x24.txt) and [60×20](../src/go/internal/tui/testdata/60x20.txt).
-- `make test-cross` passed in 64.94 s. Swift set a lease, the live TUI replaced it, the CLI released it and scheduled one minute. With clients closed, the private service terminated only the test child.
+- `make test-cross` passed in 66.98 s. Swift set a lease, the live TUI replaced it, the CLI released it and scheduled one minute. With clients closed, the private service terminated only the test child.
 - `make test-package` and `unzip -t build/Portside.zip` passed. The package test uses a temporary HOME and stub launchctl. No user agent was registered.
 - With a private temporary `PORTSIDE_HOME`, ran `build/portside daemon` and `PORTSIDE_TEST_SOCKET=1 PORTSIDE_CAPTURE="$PWD/build/evidence/names" make test-app` after creating the capture directory. Six Swift tests passed. The light and dark captures of the menu, desktop and narrow window are in `build/evidence/names/`. The grouped views show full process names. The temporary service was stopped.
 

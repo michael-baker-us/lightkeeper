@@ -12,7 +12,13 @@ import SwiftUI
   private var delay: UInt64 = 1
   private var windows = Set<String>()
   var usable: Bool { connected && snapshot?.partial == false && !writing }
-  var rows: [Listener] { snapshot?.rows ?? [] }
+  private var visibleSnapshot: Snapshot? {
+    guard display.hideProtected, var visible = snapshot else { return snapshot }
+    visible.targets.removeAll { $0.protectedReason != nil }
+    return visible
+  }
+  var rows: [Listener] { visibleSnapshot?.rows ?? [] }
+  var portCount: Int? { visibleSnapshot?.count }
   var now: Date { snapshot?.source == "demo" ? snapshot!.capturedAt : Date() }
   init(preview: Snapshot? = nil) {
     if let preview {

@@ -14,11 +14,21 @@ import (
 	"portside/internal/transport"
 )
 
-func read(ctx context.Context) (model.Snapshot, string, error) {
-	if s, f := list(); f == nil {
+func read(ctx context.Context, start bool) (model.Snapshot, string, error) {
+	var s model.Snapshot
+	var f *model.Fault
+	if start {
+		s, f = liveList(ctx)
+	} else {
+		s, f = list()
+	}
+	if f == nil {
 		return s, "LIVE", nil
 	}
 	s, e := discovery.Scan(ctx)
+	if start && e == nil {
+		s.Notice = "Read only · " + f.Message
+	}
 	return s, "READ ONLY", e
 }
 
@@ -36,7 +46,7 @@ func write(q model.Request) *model.Fault {
 	return transport.Call(transport.Home(), q, &r)
 }
 
-func mutate(args []string, id string, yes, interactive bool) int {
+func mutate(ctx context.Context, args []string, id string, yes, interactive bool) int {
 	q := model.Request{V: 1, ID: "cli", Op: args[0]}
 	n := 2
 	if q.Op == "at" || q.Op == "lease" {
@@ -69,7 +79,10 @@ func mutate(args []string, id string, yes, interactive bool) int {
 		}
 		q.Deadline = model.Ptr(d.UTC())
 	}
-	s, f := list()
+	if q.Op != "release" && (!interactive || yes) && (!yes || id == "") {
+		return fail(2, "Use --yes and --target ID for unattended changes")
+	}
+	s, f := liveList(ctx)
 	if f != nil {
 		return problem(f)
 	}
@@ -85,24 +98,20 @@ func mutate(args []string, id string, yes, interactive bool) int {
 	}
 	q.Revision = t.Revision
 	q.Target = t.ID
-	if q.Op != "release" {
-		if (!interactive || yes) && (!yes || id == "") {
-			return fail(2, "Use --yes and --target ID for unattended changes")
+	if q.Op != "release" && !yes {
+		plan, f := q.Plan(now, s.Zone)
+		if f != nil {
+			return problem(f)
 		}
-		if !yes {
-			plan, f := q.Plan(now, s.Zone)
-			if f != nil {
-				return problem(f)
-			}
-			when := "now"
-			if plan.Deadline != nil {
-				when = model.When(now, *plan.Deadline)
-			}
-			fmt.Fprintf(os.Stderr, "Stop %s (PID %d) %s · %s? [y/N] ", t.Owner, t.PID, t.Scope(), when)
-			answer, err := bufio.NewReader(os.Stdin).ReadString('\n')
-			if err != nil || strings.ToLower(strings.TrimSpace(answer)) != "y" {
-				return fail(1, "Cancelled")
-			}
+		when := "now"
+		if plan.Deadline != nil {
+			when = model.When(now, *plan.Deadline)
+		}
+		fmt.Fprintf(os.Stderr, "Stop %s (PID %d) %s · %s? [y/N] ", t.Owner, t.PID, t.Scope(), when)
+		go keepAlive(ctx)
+		answer, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil || strings.ToLower(strings.TrimSpace(answer)) != "y" {
+			return fail(1, "Cancelled")
 		}
 	}
 	var r model.Result
@@ -117,4 +126,20 @@ func mutate(args []string, id string, yes, interactive bool) int {
 	}
 	fmt.Println(t.Owner, t.Scope(), label)
 	return 0
+}
+
+// A person reviewing the confirmation may take longer than the idle timeout.
+func keepAlive(ctx context.Context) {
+	tick := time.NewTicker(5 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if _, f := list(); f != nil {
+				return
+			}
+		}
+	}
 }

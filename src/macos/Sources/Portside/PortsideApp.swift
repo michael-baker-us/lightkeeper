@@ -10,8 +10,8 @@ import SwiftUI
         Image(
           systemName: store.connected && store.snapshot?.partial == false
             ? "circle.lefthalf.filled" : "exclamationmark.circle")
-        Text(store.snapshot.map { String($0.count) } ?? "–").monospacedDigit()
-      }.accessibilityLabel("Portside, \(store.snapshot?.count ?? 0) listening ports")
+        Text(store.portCount.map { String($0) } ?? "–").monospacedDigit()
+      }.accessibilityLabel("Portside, \(store.portCount ?? 0) visible ports")
     }.menuBarExtraStyle(.window)
     Window("Portside", id: "desktop") {
       Desktop().environmentObject(store).frame(minWidth: 490, minHeight: 420)

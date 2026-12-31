@@ -7,8 +7,17 @@ assert b"\033" not in subprocess.check_output([binary],env=env)
 grouped=subprocess.check_output([binary,"--demo=stack","ls","--group"],env=env)
 assert grouped.count(b"Snowshift")==1 and b"4100-4108, 5173" in grouped and b"582 MiB" in grouped
 assert subprocess.check_output([binary,"--demo=stack","--group"],env=env)==grouped
+filtered=subprocess.check_output([binary,"--demo=stack","ls","--group","--hide-protected"],env=env)
+assert b"4100-4108, 5173" in filtered and b"PostgreSQL" not in filtered and b"AirPlay" not in filtered
+targets=json.loads(subprocess.check_output([binary,"--demo","ls","--hide-protected","--json"],env=env))["targets"]
+assert len(targets)==4 and all(t["protectedReason"] is None for t in targets)
+invalid=subprocess.run([binary,"--hide-protected","inspect","5432"],env=env,capture_output=True)
+assert invalid.returncode==2 and b"--hide-protected" in invalid.stderr
 invalid=subprocess.run([binary,"--demo","ls","--json","--group"],env=env,capture_output=True)
 assert invalid.returncode==2 and not invalid.stdout and b"--group" in invalid.stderr
+for args in (["--demo"],["stop","5173"],["release","5173"],["daemon"]):
+    invalid=subprocess.run([binary,"--read-only",*args],env=env,capture_output=True,timeout=3)
+    assert invalid.returncode==2 and not invalid.stdout and b"--read-only" in invalid.stderr
 master,slave=pty.openpty()
 colors=dict(env,COLORTERM="truecolor")
 colors.pop("NO_COLOR")
@@ -28,7 +37,9 @@ for finish in (b'q',b'\x03',signal.SIGINT):
         fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack("HHHH",h,w,0,0))
     size(30,100)
     stack=finish==b'\x03'
-    args=["--demo=stack","--group","--full-process"] if stack else ["--demo"]
+    args=["--demo=stack","--group","--full-process"] if stack else ["--demo","--hide-protected"]
+    offline=finish==signal.SIGINT
+    if offline: args=["--read-only","--group","--full-process"]
     p=subprocess.Popen([binary,*args],stdin=slave,stdout=slave,stderr=slave,env=env)
     def read(delay=.14):
         data=b''
@@ -43,7 +54,13 @@ for finish in (b'q',b'\x03',signal.SIGINT):
         os.write(master,keys)
         return read()
     start=read(.45)
-    assert b"Snowshift" in start and b"\x1b[?1049h" in start and b"38;2" not in start,start[:200]
+    assert b"\x1b[?1049h" in start and b"38;2" not in start,start[:200]
+    if offline:
+        assert b"READ ONLY" in start and b"Direct scan" in start and b"l lease" not in start
+        retry=send(b"m")+read(.35)
+        assert b"Read only" in retry and b"LIVE" not in retry and b"l lease" not in retry
+    else:
+        assert b"Snowshift" in start
     if stack:
         assert b"Grouped by repo" in start and b"10 ports" in start
         assert b"Select a port" in send(b"x")
@@ -56,6 +73,8 @@ for finish in (b'q',b'\x03',signal.SIGINT):
         assert b"expand" in send(b"\x1b[D")
         assert b"Listeners" in send(b"g")
     if finish==b'q':
+        assert b"Unprotected" in start and b"4 ports" in start and b"PostgreSQL" not in start
+        assert b"PostgreSQL" in send(b"h")
         assert b"Find" in send(b"/snow")
         send(b"\x1b")
         send(b"/5173")
