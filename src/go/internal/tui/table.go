@@ -228,10 +228,10 @@ func (m *state) table(n int, cols tableColumns) []string {
 	lines := []string{m.top(title, "sort "+order, w), m.box(m.c("  "+pad("PORT", 7)+pad("PROJECT", name)+pad("PROCESS", proc)+pad("RSS", ram)+axis(track)+"  STOP", dim), w), m.box(m.c(strings.Repeat("─", w-4), line), w)}
 	for i := start; i < end; i++ {
 		t := m.rows[i]
-		back, mark := bg, "  "
+		back, mark, prefix := bg, " ", " "
 		active := i == m.idx
 		if active {
-			back, mark = sel, "› "
+			back, mark = sel, "›"
 		}
 		cell := func(s, color string, n int) string {
 			if n == 0 {
@@ -264,7 +264,7 @@ func (m *state) table(n int, cols tableColumns) []string {
 		} else {
 			port := fmt.Sprintf(":%d", t.Port)
 			if t.child {
-				mark = strings.TrimSuffix(mark, " ") + "│"
+				prefix = "│"
 				if len(port) < 6 {
 					port = " " + port
 				}
@@ -276,9 +276,12 @@ func (m *state) table(n int, cols tableColumns) []string {
 					process = fmt.Sprintf("#%d", t.PID)
 				}
 			}
+			if t.NetworkBound(t.Port) {
+				prefix = "*"
+			}
 			identity = cell(port, mint, 7) + cell(t.Owner, fg, name) + cell(process, "#ADC1E2", proc)
 		}
-		row := m.paint.style(mark, cyan, back, active) + identity + cell(strings.Replace(t.Memory(), " MiB", "M", 1), dim, ram) + m.track(t, track, back) + m.paint.style("  "+pad(label, 11), tone(t), back, active)
+		row := m.paint.style(mark+prefix, cyan, back, active) + identity + cell(strings.Replace(t.Memory(), " MiB", "M", 1), dim, ram) + m.track(t, track, back) + m.paint.style("  "+pad(label, 11), tone(t), back, active)
 		border := m.c("│", line)
 		margin := m.paint.style(" ", fg, back, false)
 		lines = append(lines, border+margin+row+margin+border)

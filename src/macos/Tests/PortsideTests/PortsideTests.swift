@@ -19,6 +19,36 @@ final class PortsideTests: XCTestCase {
       partial: false, targets: s.targets + [worker], notice: nil)
   }
 
+  func testBindingsAndQuickActions() throws {
+    for address in ["127.0.0.1", "127.0.0.2", "::1", "::ffff:127.0.0.1"] {
+      XCTAssertFalse(Endpoint(address: address, port: 80).networkBound, address)
+    }
+    for address in ["0.0.0.0", "::", "192.168.1.4", "fe80::1%en0", "::ffff:192.168.1.4"] {
+      XCTAssertTrue(Endpoint(address: address, port: 80).networkBound, address)
+    }
+    let data = Data("""
+      {"id":"fixture","revision":1,"pid":123,"owner":"server","web":true,
+       "schedule":{"mode":"none"},"endpoints":[
+        {"address":"127.0.0.1","port":4100},{"address":"::","port":4100},
+        {"address":"::1","port":4101},{"address":"192.168.1.4","port":4102},
+        {"address":"::","port":4103},{"address":"0.0.0.0","port":4104}]}
+      """.utf8)
+    let target = try Snapshot.decoder().decode(Target.self, from: data)
+    func row(_ port: Int) -> Listener { Listener(target: target, port: port) }
+    XCTAssertTrue(row(4100).networkBound)
+    XCTAssertFalse(row(4101).networkBound)
+    XCTAssertEqual(row(4100).copyAddress, "http://127.0.0.1:4100/")
+    XCTAssertEqual(row(4101).copyAddress, "http://[::1]:4101/")
+    XCTAssertNil(row(4102).url)
+    XCTAssertEqual(row(4102).copyAddress, "192.168.1.4:4102")
+    XCTAssertEqual(row(4103).url?.absoluteString, "http://[::1]:4103/")
+    XCTAssertEqual(row(4104).url?.absoluteString, "http://127.0.0.1:4104/")
+    XCTAssertNil(row(4105).copyAddress)
+    let database = try XCTUnwrap(Snapshot.example().rows.first { $0.port == 5432 })
+    XCTAssertNil(database.url)
+    XCTAssertEqual(database.copyAddress, "127.0.0.1:5432")
+  }
+
   func testDisplayOptions() throws {
     let s = try multiPortSnapshot()
     var options = DisplayOptions()
@@ -301,6 +331,7 @@ final class PortsideTests: XCTestCase {
       store.display.showProtected = true
       try render(MenuPanel(), "menu-revealed", 394)
       try render(Desktop(selected: s.rows[3].id), "desktop-protected", 940, 530)
+      try render(Desktop(selected: s.rows[4].id), "desktop-network", 940, 530)
       store.connected = false
       try render(MenuPanel(), "menu-offline", 394)
       store.connected = true

@@ -38,7 +38,7 @@ func TestSubscriberKeepsOnDemandServiceAlive(t *testing.T) {
 		}
 	}()
 	defer func() { cancel(); <-done }()
-	c, err := net.Dial("unix", path(dir))
+	c, err := net.Dial("unix", SocketPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}

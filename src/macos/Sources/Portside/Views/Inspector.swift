@@ -37,10 +37,12 @@ struct Inspector: View {
             property("Command", command)
           }
           property("Addresses", t.endpoints.map(\.label).joined(separator: ", "))
-          if let url = t.url(port: row.port) {
-            Button("Open in browser") { NSWorkspace.shared.open(url) }
-              .buttonStyle(.link).font(Panel.control)
+          if row.networkBound {
+            Label(":\(String(row.port)) may be reachable from the network", systemImage: "network")
+              .font(Panel.caption).foregroundStyle(Color.detail)
           }
+          HStack(spacing: 14) { AddressActions(row: row) }
+            .buttonStyle(.link).font(Panel.control)
         }
         Divider()
         VStack(alignment: .leading, spacing: 7) {
@@ -50,11 +52,7 @@ struct Inspector: View {
               .textSelection(.enabled)
           }
           Text(t.path ?? "Unavailable").monospaced().textSelection(.enabled)
-          if let path = t.path, FileManager.default.isReadableFile(atPath: path) {
-            Button("Reveal in Finder") {
-              NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-            }.buttonStyle(.link).font(Panel.control)
-          }
+          RevealDirectory(target: t).buttonStyle(.link).font(Panel.control)
         }
       }.font(Panel.detail).padding(16).frame(maxWidth: .infinity, alignment: .leading)
     }

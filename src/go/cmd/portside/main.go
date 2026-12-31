@@ -34,6 +34,7 @@ const usage = `portside [--read-only | --demo | --demo=stack] [--group] [--full-
 portside ls [--group | --json] [--hide-protected]
 portside inspect PORT [--target ID] [--json]
 portside {lease PORT 45m | at PORT HH:MM | release PORT | stop PORT} [--target ID --yes]
+portside doctor
 portside daemon
 
   Live mode starts the local service automatically.
@@ -97,6 +98,11 @@ func run(args []string) int {
 	}
 	if len(rest) > 0 && sim == nil && !jsonMode {
 		switch rest[0] {
+		case "doctor":
+			if len(args) == 1 {
+				return doctor(ctx, os.Stdout)
+			}
+			return fail(2, usage)
 		case "daemon":
 			if len(args) == 1 {
 				return daemon(0)
@@ -159,7 +165,11 @@ func run(args []string) int {
 		if jsonMode {
 			return encode(t)
 		}
-		fmt.Printf("%s  %s  [%s]\nTarget    %s\nProcess   %s · PID %d · up %s · %s\nCommand   %s\nDirectory %s\nWorktree  %s\nBranch    %s\nTCP       %s\nSchedule  %s · %s\n", t.Owner, t.Scope(), s.Source, t.ID, t.Executable, t.PID, t.Uptime(now), t.Memory(), t.Exec(), model.Value(t.CWD), model.Value(t.Root), model.Value(t.Branch), t.Addresses(), t.Schedule.Mode, t.Limit(now))
+		binding := "Loopback only"
+		if t.NetworkBound(p) {
+			binding = "May be reachable from the network"
+		}
+		fmt.Printf("%s  %s  [%s]\nTarget    %s\nProcess   %s · PID %d · up %s · %s\nCommand   %s\nDirectory %s\nWorktree  %s\nBranch    %s\nTCP       %s\nBinding   :%d · %s\nSchedule  %s · %s\n", t.Owner, t.Scope(), s.Source, t.ID, t.Executable, t.PID, t.Uptime(now), t.Memory(), t.Exec(), model.Value(t.CWD), model.Value(t.Root), model.Value(t.Branch), t.Addresses(), p, binding, t.Schedule.Mode, t.Limit(now))
 		return 0
 	}
 	if jsonMode {
@@ -195,10 +205,14 @@ func run(args []string) int {
 			fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%d\t%d\t%s\t%s\n", row.Owner, ports, procs, row.Memory(), timed, protected, next, model.Value(row.Root))
 		}
 	} else {
-		fmt.Fprintln(w, "PORT\tOWNER\tPROCESS\tPID\tBRANCH\tRSS\tSTOP")
+		fmt.Fprintln(w, "PORT\tOWNER\tPROCESS\tPID\tBRANCH\tRSS\tSTOP\tBIND")
 		for _, row := range tui.Rows(s, "", 0) {
 			t := row.Target
-			fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%s\t%s\t%s\n", row.Port, t.Owner, t.Executable, t.PID, model.Value(t.Branch), t.Memory(), t.Label(now))
+			binding := "Local"
+			if t.NetworkBound(row.Port) {
+				binding = "Network"
+			}
+			fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%s\t%s\t%s\t%s\n", row.Port, t.Owner, t.Executable, t.PID, model.Value(t.Branch), t.Memory(), t.Label(now), binding)
 		}
 	}
 	if err := w.Flush(); err != nil {

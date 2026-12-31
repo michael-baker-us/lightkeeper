@@ -98,6 +98,9 @@ func (m *state) panels(budget int) []string {
 		return nil
 	}
 	title := fmt.Sprintf("%s :%d", t.Owner, t.Port)
+	if t.NetworkBound(t.Port) {
+		title += " · * Network"
+	}
 	if budget < 7 {
 		return []string{m.c(" "+title+" · "+t.Memory()+" · "+t.Limit(m.now), mint)}
 	}

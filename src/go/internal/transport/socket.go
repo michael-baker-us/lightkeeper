@@ -22,7 +22,7 @@ func Home() string {
 	return filepath.Join(home, ".portside")
 }
 
-func path(dir string) string { return filepath.Join(dir, "portside.sock") }
+func SocketPath(dir string) string { return filepath.Join(dir, "portside.sock") }
 func peer(c *net.UnixConn) bool {
 	raw, e := c.SyscallConn()
 	if e != nil {
@@ -44,9 +44,16 @@ type Listener struct {
 var ErrLocked = errors.New("Portside lock unavailable")
 
 func (l *Listener) Close() error { err := l.UnixListener.Close(); l.lock.Close(); return err }
+func ValidateHome(dir string) error {
+	if !filepath.IsAbs(dir) || len(SocketPath(dir)) >= 104 || os.Geteuid() == 0 {
+		return errors.New("use a short, absolute per-user directory and run without root")
+	}
+	return nil
+}
+
 func Listen(dir string) (*Listener, error) {
-	if !filepath.IsAbs(dir) || len(path(dir)) >= 104 || os.Geteuid() == 0 {
-		return nil, errors.New("use a short, absolute per-user directory and run without root")
+	if err := ValidateHome(dir); err != nil {
+		return nil, err
 	}
 	if e := os.Mkdir(dir, 0700); e != nil && !os.IsExist(e) {
 		return nil, e
@@ -74,7 +81,7 @@ func Listen(dir string) (*Listener, error) {
 		}
 		return nil, err
 	}
-	sock := path(dir)
+	sock := SocketPath(dir)
 	if e := service.Private(sock, os.ModeSocket, 0600); e == nil {
 		c, err := net.DialTimeout("unix", sock, time.Second)
 		if err == nil {

@@ -161,7 +161,7 @@ struct MenuPanel: View {
           Text(":" + String(row.port)).font(Panel.port)
             .foregroundStyle(t.portStyle.ink).frame(width: 49, alignment: .leading)
           VStack(alignment: .leading, spacing: 1) {
-            Text(t.owner).font(Panel.heading).help(t.owner)
+            ListenerName(row: row)
             if full {
               ProcessName(target: t, full: true).foregroundStyle(Color.detail).font(Panel.caption)
               if let branch = t.branch {
@@ -193,6 +193,7 @@ struct MenuPanel: View {
         open ? Color.brand.opacity(0.08) : hovered == row.id ? Color.primary.opacity(0.05) : .clear,
         in: Panel.shape
       )
+      .contextMenu { ListenerActions(row: row) }
       .onHover { hovered = $0 ? row.id : nil }
       .accessibilityHint(open ? "Collapse details" : t.reason == nil ? "Show port actions" : "Show protection reason")
       if open {

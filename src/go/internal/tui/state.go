@@ -236,6 +236,8 @@ func (m *state) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.feedback(v.s.Notice)
 		}
 		m.enablingLive = false
+	case actionResult:
+		m.feedback(string(v))
 	case done:
 		m.busy = false
 		m.feedback(v.message)

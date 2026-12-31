@@ -61,6 +61,7 @@ func Stack() *Demo {
 		t.ID = "demo-stack-" + proc.name
 		t.PID += index + 1
 		t.Executable = proc.name
+		t.Web = false
 		t.RSS = model.Ptr(uint64(96+index*48) << 20)
 		t.Schedule = model.Schedule{Mode: "none"}
 		t.Endpoints = nil

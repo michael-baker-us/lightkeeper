@@ -139,6 +139,9 @@ struct Desktop: View {
                     if selected == item.id { SelectionMark() }
                   }.contentShape(Rectangle())
                 }.buttonStyle(.plain).focusable(false)
+                  .contextMenu {
+                    if let row = item.listener { ListenerActions(row: row) }
+                  }
                   .id(item.id).accessibilityAddTraits(selected == item.id ? .isSelected : [])
               }
             }
@@ -206,7 +209,7 @@ struct Desktop: View {
           if child { Rectangle().fill(Color.brand.opacity(0.4)).frame(width: 2, height: 26) }
         }
       VStack(alignment: .leading, spacing: 1) {
-        Text(t.owner).font(Panel.heading).help(t.owner)
+        ListenerName(row: row)
         HStack(spacing: 4) {
           if t.branch != nil { Image(systemName: "arrow.triangle.branch") }
           Text(t.branch ?? "PID \(t.pid)").help(t.branch ?? "PID \(t.pid)")

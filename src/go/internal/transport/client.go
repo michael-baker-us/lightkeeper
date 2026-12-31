@@ -16,10 +16,10 @@ import (
 var Offline = model.Err("unavailable", "Portside service unavailable. Refresh before retrying.")
 
 func Call(dir string, q model.Request, out any) *model.Fault {
-	if service.Private(dir, os.ModeDir, 0700) != nil || service.Private(path(dir), os.ModeSocket, 0600) != nil {
+	if service.Private(dir, os.ModeDir, 0700) != nil || service.Private(SocketPath(dir), os.ModeSocket, 0600) != nil {
 		return Offline
 	}
-	c, e := net.DialTimeout("unix", path(dir), time.Second)
+	c, e := net.DialTimeout("unix", SocketPath(dir), time.Second)
 	if e != nil {
 		return Offline
 	}
@@ -40,8 +40,11 @@ func Call(dir string, q model.Request, out any) *model.Fault {
 		Result json.RawMessage
 		Error  *model.Fault
 	}
-	if json.Unmarshal(line, &res) != nil || res.ID != q.ID || res.V != 1 {
+	if json.Unmarshal(line, &res) != nil || res.ID != q.ID {
 		return offline
+	}
+	if res.V != 1 {
+		return model.Err("unavailable", "Incompatible service protocol · expected v1")
 	}
 	if res.Error != nil {
 		return res.Error

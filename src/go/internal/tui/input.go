@@ -206,6 +206,8 @@ func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
 		} else if cur.ID != "" {
 			m.mode = "detail"
 		}
+	case "o", "y", "f":
+		return m.quickAction(key, cur)
 	case "l", "c", "r", "x":
 		if cur.Group != nil {
 			m.feedback("Select a port inside the group first")

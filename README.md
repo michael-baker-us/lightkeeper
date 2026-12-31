@@ -20,6 +20,7 @@ build/portside --read-only
 build/portside ls
 build/portside ls --json
 build/portside inspect 5173
+build/portside doctor
 ```
 
 The demo starts at 16:00 in New York and selects Snowshift. Type `/snow`, Return, then Return again to see both addresses. Press Esc, type `l45m` and Return to move the deadline to the midpoint of the track. Type `c18:00`, review the local day and offset, then Return. Press `r` to leave the process running. Press Esc to clear the filter and try `x` on PostgreSQL. Press `q` to quit. All demo changes disappear at exit.
@@ -33,6 +34,7 @@ Open the native app with `open build/Portside.app` while the service is running.
 Click the anchor beside the port count to see listeners. **All** shows **Scheduled** and **No limit** together. Click the magnifying glass or press **⌘F** to find a port, repo, process, PID or branch. Press **Escape** to clear and close search.
 
 - **Inspect a port.** Click a row to see the PID, every port owned by the process and any scheduled stop. Choose **Inspect port** to open that listener in the desktop window. **Open Portside** opens the window without requesting a particular port.
+- **Use quick actions.** Right-click a listener in the menu or desktop list to copy its URL or address, open a recognized local web server in your browser or reveal its project directory in Finder. Expand groups to choose a specific port. The desktop inspector offers the same actions.
 - **Schedule a stop.** Choose **Set schedule** for a new Lease or Curfew. Check the proposed time before applying. Under **Edit schedule**, choose **No limit** and then **Remove stop** to keep a process running. **Cancel** discards the draft. **Stop now** is separate and asks for confirmation.
 - **Reveal protected ports.** Click the shield to include read-only ports in **All**. Your search stays in place. Choose **Protected** to see only those ports. Click the shield again to hide them.
 - **Arrange the list.** Open **View** to change the sort field, reverse the order with the arrow, group by repository or show full process names. Click **View** again to close the controls. Desktop column headings also support sorting. Search and status filters are local to each view. Sorting, grouping, full names and protected visibility are shared.
@@ -40,6 +42,16 @@ Click the anchor beside the port count to see listeners. **All** shows **Schedul
 Green means **No limit**, blue means **Lease**, violet means **Curfew**, and amber means **Protected**. In the final two minutes the badge turns red and shows a countdown. A dot appears on the menu bar anchor when the next scan shows a stop due within two minutes. An exclamation mark signals an offline service or partial scan.
 
 Use the **…** menu for Settings and Quit. Closing the client leaves committed deadlines with the service.
+
+### Network indicators
+
+A globe beside an owner on Mac or an `*` before a terminal port means the listener binds to a non-loopback address, including wildcards such as `0.0.0.0` or `::`. Other devices may be able to reach it. Portside reads the existing socket addresses without probing the network or checking firewall rules. Protection and schedules are independent of network access. Use `ls` for the **BIND** column or `inspect PORT` for details.
+
+Web actions use a loopback HTTP URL for a recognized web process with a supported local or wildcard binding on the selected port. Otherwise, copying uses the first bound address for that port. In the demo you can copy sample addresses, and browser and Finder launches are disabled.
+
+### Check the service
+
+Run `./build/portside doctor` for a one-time check of service directory permissions, saved schedules, socket connectivity, protocol and snapshot compatibility, and process discovery. It never starts a service or changes a schedule. An idle service with no saved schedules is normal. In that case, discovery runs directly and compatibility is checked the next time you run the command with a service connected. A failed check exits with status 1.
 
 ## Switch between read-only and live
 
@@ -107,6 +119,7 @@ Group headers are read-only. Select a port to schedule or stop its process. The 
 | h | Hide or show protected ports |
 | → / ← | Expand or collapse a group |
 | Return | Toggle a group, expand details or confirm an edit |
+| o / y / f | Open in browser, copy URL or address, reveal in Finder |
 | l / c / r | Lease, Curfew or release to No limit |
 | x | Review a graceful stop. Only y confirms |
 | Space | Freeze only the memory chart |

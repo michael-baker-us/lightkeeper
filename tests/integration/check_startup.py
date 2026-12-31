@@ -49,6 +49,18 @@ with tempfile.TemporaryDirectory(dir="/tmp") as root:
         return Path(env["PORTSIDE_HOME"]) / "portside.sock"
 
     passive, live = home("passive"), home("live")
+    report = subprocess.check_output([binary, "doctor"], env=passive)
+    assert b"Service idle" in report and b"Process discovery" in report
+    assert not Path(passive["PORTSIDE_HOME"]).exists()
+    damaged = home("damaged")
+    folder = Path(damaged["PORTSIDE_HOME"])
+    folder.mkdir(mode=0o700)
+    schedules = folder / "schedules.json"
+    schedules.write_bytes(b"broken")
+    schedules.chmod(0o600)
+    check = subprocess.run([binary, "doctor"], env=damaged, capture_output=True)
+    assert check.returncode == 1 and b"corrupt schedule" in check.stdout
+    assert schedules.read_bytes() == b"broken" and not socket(damaged).exists()
     assert subprocess.check_output([binary, "ls", "--json"], env=passive)
     assert subprocess.check_output([binary, "--demo", "ls"], env=passive)
     dashboards = []
@@ -68,6 +80,8 @@ with tempfile.TemporaryDirectory(dir="/tmp") as root:
         for dashboard in dashboards[1:]:
             dashboard.expect(b"LIVE")
         inode = socket(live).stat().st_ino
+        report = subprocess.check_output([binary, "doctor"], env=live)
+        assert b"private socket connected" in report and b"snapshot v1" in report
         dashboards.pop(1).close()
         os.write(dashboards[-1].fd, b"m")
         dashboards[-1].expect(b"READ ONLY")

@@ -1,8 +1,16 @@
 import Foundation
+import Network
 
 struct Endpoint: Decodable {
   let address: String
   let port: Int
+  // Discovery sends numeric addresses. A bind says nothing about firewall rules.
+  var networkBound: Bool {
+    if let ip = IPv4Address(address) { return ip.rawValue.first != 127 }
+    guard let ip = IPv6Address(address) else { return false }
+    if ip.isIPv4Mapped, let v4 = ip.asIPv4 { return v4.rawValue.first != 127 }
+    return !ip.isLoopback
+  }
   var label: String { address.contains(":") ? "[\(address)]:\(port)" : "\(address):\(port)" }
 }
 enum Mode: String, Codable, CaseIterable {
@@ -81,6 +89,13 @@ struct Listener: Identifiable {
   let target: Target
   let port: Int
   var id: String { "\(target.id)/\(port)" }
+  var networkBound: Bool {
+    target.endpoints.contains { $0.port == port && $0.networkBound }
+  }
+  var url: URL? { target.url(port: port) }
+  var copyAddress: String? {
+    url?.absoluteString ?? target.endpoints.first { $0.port == port }?.label
+  }
   func matches(_ query: String) -> Bool {
     query.isEmpty
       || [

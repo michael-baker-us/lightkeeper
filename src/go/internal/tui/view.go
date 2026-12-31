@@ -37,7 +37,8 @@ func (m *state) footer() []string {
 		return []string{
 			m.c(keys, cyan),
 			m.c(" g group   p full names   Enter open   ← fold", cyan),
-			m.c(" h hide or show protected ports", cyan),
+			m.c(" h toggle protected   * network binding", cyan),
+			m.c(" o browser   y copy URL/address   f Finder", cyan),
 			m.c(actions, cyan),
 			m.c(" Space freeze RSS   Esc back   q quit", dim),
 		}
@@ -206,8 +207,10 @@ func (m *state) render() string {
 		panels = nil
 	}
 	n := max(1, spare-len(panels))
-	lines = append(lines, m.table(n, cols)...)
-	lines = append(lines, panels...)
+	if spare > 0 {
+		lines = append(lines, m.table(n, cols)...)
+		lines = append(lines, panels...)
+	}
 	if len(lines)+len(footer) < h && h >= 23 {
 		lines = append(lines, "")
 	}
