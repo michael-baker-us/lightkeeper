@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"portside/internal/model"
+	"lightkeeper/internal/model"
 )
 
 // Group is a presentation-only summary. Only Members have actionable target IDs.

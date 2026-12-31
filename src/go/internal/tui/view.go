@@ -163,7 +163,7 @@ func (m *state) render() string {
 		return strings.TrimSpace(pad("q quits · Resize to 60×20", max(0, w)))
 	}
 	count, timed, rss := m.list.Stats()
-	head := m.badge("◐ PORTSIDE", purple) + fmt.Sprintf("  %d port", count)
+	head := m.badge("◐ LIGHTKEEPER", purple) + fmt.Sprintf("  %d port", count)
 	if count != 1 {
 		head += "s"
 	}

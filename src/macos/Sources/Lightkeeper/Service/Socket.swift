@@ -4,7 +4,7 @@ import Foundation
 struct Failure: Error, Decodable, LocalizedError {
   let message: String
   var errorDescription: String? { message }
-  static let offline = Failure(message: "Service unavailable. Check Portside and reconnect.")
+  static let offline = Failure(message: "Service unavailable. Check Lightkeeper and reconnect.")
 }
 private struct Reply<R: Decodable>: Decodable {
   let v: Int
@@ -41,8 +41,9 @@ final class Socket: @unchecked Sendable {
   }
   deinit { close() }
   func open(_ request: Request) throws {
-    let dir =
-      ProcessInfo.processInfo.environment["PORTSIDE_HOME"] ?? NSHomeDirectory() + "/.portside"
+    let env = ProcessInfo.processInfo.environment
+    let dir = [env["LIGHTKEEPER_HOME"], env["PORTSIDE_HOME"]].compactMap { $0 }
+      .first { !$0.isEmpty } ?? NSHomeDirectory() + "/.portside"
     let path = dir + "/portside.sock"
     for (name, mode) in [(dir, 0o40700), (path, 0o140600)] {
       var st = stat()

@@ -3,7 +3,7 @@ package demo
 import (
 	_ "embed"
 	"encoding/json"
-	"portside/internal/model"
+	"lightkeeper/internal/model"
 )
 
 //go:embed snapshot.json

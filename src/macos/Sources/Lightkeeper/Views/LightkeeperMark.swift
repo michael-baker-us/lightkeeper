@@ -2,8 +2,8 @@ import SwiftUI
 
 // The menu bar tints template images for its background and selection state.
 // Cache the three vector drawings so new scans only change which one we use.
-enum PortsideMark {
-  static let anchor = draw()
+enum LightkeeperMark {
+  static let beacon = draw()
   static let dueSoon = draw(badge: .dot)
   static let unavailable = draw(badge: .warning)
 
@@ -14,24 +14,36 @@ enum PortsideMark {
       guard let context = NSGraphicsContext.current?.cgContext else { return false }
       context.setStrokeColor(CGColor(gray: 0, alpha: 1))
       context.setFillColor(CGColor(gray: 0, alpha: 1))
-      context.setLineWidth(1.75)
+      context.setLineWidth(1.55)
       context.setLineCap(.round)
+      context.setLineJoin(.round)
 
-      // Eye, shank and crossbar.
-      context.strokeEllipse(in: CGRect(x: 6.8, y: 1.25, width: 4.4, height: 4.4))
-      context.move(to: CGPoint(x: 9, y: 5.65))
-      context.addLine(to: CGPoint(x: 9, y: 16.6))
-      context.move(to: CGPoint(x: 5.8, y: 8.5))
-      context.addLine(to: CGPoint(x: 12.2, y: 8.5))
+      // Solid silhouettes keep the lantern and its beams legible at 18 pt.
+      func fill(_ points: [CGPoint]) {
+        context.addLines(between: points)
+        context.closePath()
+        context.fillPath()
+      }
+      fill([CGPoint(x: 5, y: 4), CGPoint(x: 9, y: 0.65), CGPoint(x: 13, y: 4)])
+      for x in [6.0, 10.5] {
+        context.fill(CGRect(x: x, y: 3.5, width: 1.5, height: 4.4))
+      }
+      context.fill(CGRect(x: 4.5, y: 7.5, width: 9, height: 1.5))
+      fill([CGPoint(x: 6.3, y: 8.5), CGPoint(x: 11.7, y: 8.5),
+        CGPoint(x: 13.6, y: 17), CGPoint(x: 4.4, y: 17)])
+      context.saveGState()
+      context.setBlendMode(.clear)
+      context.setLineWidth(1.6)
+      context.setLineCap(.butt)
+      context.move(to: CGPoint(x: 4, y: 14.7))
+      context.addLine(to: CGPoint(x: 14, y: 10.1))
       context.strokePath()
-
-      // Two connection points at the tips of the anchor.
-      context.move(to: CGPoint(x: 2.5, y: 11.25))
-      context.addCurve(to: CGPoint(x: 15.5, y: 11.25),
-        control1: CGPoint(x: 3.4, y: 17.4), control2: CGPoint(x: 14.6, y: 17.4))
-      context.strokePath()
-      for x in [2.5, 15.5] {
-        context.fillEllipse(in: CGRect(x: x - 1.85, y: 9.4, width: 3.7, height: 3.7))
+      context.restoreGState()
+      fill([CGPoint(x: 0.5, y: 3.8), CGPoint(x: 4.5, y: 5.2),
+        CGPoint(x: 4.5, y: 6.3), CGPoint(x: 0.5, y: 7.7)])
+      if badge == nil {
+        fill([CGPoint(x: 17.5, y: 3.8), CGPoint(x: 13.5, y: 5.2),
+          CGPoint(x: 13.5, y: 6.3), CGPoint(x: 17.5, y: 7.7)])
       }
 
       switch badge {
@@ -62,8 +74,8 @@ struct MenuBarLabel: View {
       Text(count.map(String.init) ?? "–").monospacedDigit()
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(count.map { "Portside, \($0) visible port" + ($0 == 1 ? "" : "s") }
-      ?? "Portside, port count unavailable")
+    .accessibilityLabel(count.map { "Lightkeeper, \($0) visible port" + ($0 == 1 ? "" : "s") }
+      ?? "Lightkeeper, port count unavailable")
     .accessibilityValue(warning)
   }
 }

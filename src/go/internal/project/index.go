@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"portside/internal/service"
+	"lightkeeper/internal/service"
 )
 
 // Cache only root paths. Branches, listeners, pins and visibility can change

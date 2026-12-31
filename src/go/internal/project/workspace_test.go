@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"portside/internal/demo"
-	"portside/internal/model"
+	"lightkeeper/internal/demo"
+	"lightkeeper/internal/model"
 )
 
 func TestStatusRecords(t *testing.T) {
@@ -21,6 +21,37 @@ func TestStatusRecords(t *testing.T) {
 	}
 	if s, _ := parseStatus([]byte("# branch.head main\x00? partial")); s.Error == "" {
 		t.Fatal("partial result reported clean")
+	}
+}
+
+func TestSummaryCountsUntrackedFilesInsideDirectories(t *testing.T) {
+	setGitTestHome(t, t.TempDir())
+	root := t.TempDir()
+	ctx := context.Background()
+	if _, err := git(ctx, root, "init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "new folder", "nested"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for path, content := range map[string]string{
+		".git/info/exclude":             "*.log\n",
+		"new folder/first":              "one",
+		"new folder/nested/second":      "two",
+		"new folder/nested/ignored.log": "ignored",
+	} {
+		if err := os.WriteFile(filepath.Join(root, path), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	summary, _ := inspectGit(ctx, root)
+	details, err := ReadDetails(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Error != "" || summary.Changed != 2 || summary.Untracked != 2 ||
+		summary.Changed != len(details.Files) || summary.Untracked != details.Status.Untracked {
+		t.Fatalf("summary %+v, files %+v", summary, details.Files)
 	}
 }
 

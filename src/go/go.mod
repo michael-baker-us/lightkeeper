@@ -1,4 +1,4 @@
-module portside
+module lightkeeper
 
 go 1.26.0
 

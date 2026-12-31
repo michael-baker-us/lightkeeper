@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"portside/internal/model"
+	"lightkeeper/internal/model"
 )
 
 // Only the validated, credential-free destination goes to the UI. Never

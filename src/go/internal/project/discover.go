@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"portside/internal/model"
+	"lightkeeper/internal/model"
 )
 
 func defaultFolders() []string {

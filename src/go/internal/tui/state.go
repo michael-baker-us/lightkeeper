@@ -7,10 +7,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"portside/internal/demo"
-	"portside/internal/model"
-	"portside/internal/project"
-	"portside/internal/transport"
+	"lightkeeper/internal/demo"
+	"lightkeeper/internal/model"
+	"lightkeeper/internal/project"
+	"lightkeeper/internal/transport"
 )
 
 type Options struct {

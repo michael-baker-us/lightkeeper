@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"portside/internal/model"
-	"portside/internal/service"
+	"lightkeeper/internal/model"
+	"lightkeeper/internal/service"
 )
 
 func TestSubscriberKeepsOnDemandServiceAlive(t *testing.T) {

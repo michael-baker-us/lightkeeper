@@ -10,10 +10,10 @@ import (
 	"syscall"
 	"time"
 
-	"portside/internal/discovery"
-	"portside/internal/model"
-	"portside/internal/service"
-	"portside/internal/transport"
+	"lightkeeper/internal/discovery"
+	"lightkeeper/internal/model"
+	"lightkeeper/internal/service"
+	"lightkeeper/internal/transport"
 )
 
 // liveList can retry discovery, never a change. The daemon's existing socket
@@ -25,7 +25,7 @@ func liveList(ctx context.Context) (model.Snapshot, *model.Fault) {
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		return s, model.Err("unavailable", "Cannot locate Portside executable")
+		return s, model.Err("unavailable", "Cannot locate Lightkeeper executable")
 	}
 	cmd := exec.Command(exe, "daemon", "--on-demand")
 	cmd.Dir = "/"
@@ -33,12 +33,12 @@ func liveList(ctx context.Context) (model.Snapshot, *model.Fault) {
 	var diagnostics bytes.Buffer
 	cmd.Stderr = &diagnostics
 	if err := cmd.Start(); err != nil {
-		return s, model.Err("unavailable", "Cannot start Portside service")
+		return s, model.Err("unavailable", "Cannot start Lightkeeper service")
 	}
 	exited := make(chan string, 1)
 	go func() {
 		cmd.Wait()
-		exited <- strings.TrimPrefix(strings.TrimSpace(diagnostics.String()), "portside: ")
+		exited <- strings.TrimPrefix(strings.TrimSpace(diagnostics.String()), "lightkeeper: ")
 	}()
 
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)

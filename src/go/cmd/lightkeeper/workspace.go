@@ -9,9 +9,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"portside/internal/model"
-	"portside/internal/project"
-	"portside/internal/transport"
+	"lightkeeper/internal/model"
+	"lightkeeper/internal/project"
+	"lightkeeper/internal/transport"
 )
 
 func projectPreference(args []string) int {
@@ -134,7 +134,7 @@ func workspace(ctx context.Context, s model.Snapshot, gitOnly, jsonMode, showHid
 		if !showHidden && (len(wk.Hidden) > 0 || len(wk.HiddenFolders) > 0) {
 			fmt.Println("No visible projects · use --show-hidden to include hidden projects")
 		} else {
-			fmt.Println("No projects · pin a repository with portside pin PATH")
+			fmt.Println("No projects · pin a repository with lightkeeper pin PATH")
 		}
 		return 0
 	}

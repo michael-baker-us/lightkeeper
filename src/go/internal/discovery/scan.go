@@ -8,7 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"os/exec"
-	"portside/internal/model"
+	"lightkeeper/internal/model"
 	"slices"
 	"strconv"
 	"strings"

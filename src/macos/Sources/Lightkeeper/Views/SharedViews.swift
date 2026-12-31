@@ -114,7 +114,7 @@ struct Empty: View {
       if let s = store.snapshot {
         Text("Last scan " + s.capturedAt.formatted(date: .omitted, time: .standard))
       }
-      if !store.connected { Text("Start portside daemon to connect.") }
+      if !store.connected { Text("Start lightkeeper daemon to connect.") }
     }.font(Panel.detail).foregroundStyle(Color.detail).frame(maxWidth: .infinity).padding(.horizontal, 16).padding(.vertical, 14)
   }
 }

@@ -20,7 +20,7 @@ struct Desktop: View {
       } ?? list.first
     VStack(spacing: 0) {
       if store.desktopSection != .ports {
-        WorkspaceList(query: query, compact: false) { row in
+        WorkspaceList(query: query, compact: false, showingView: $showingView) { row in
           store.inspectionRequest = row.id
         }
       } else {

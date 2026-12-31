@@ -5,8 +5,8 @@ import (
 	"context"
 	"errors"
 	"net"
-	"portside/internal/model"
-	"portside/internal/service"
+	"lightkeeper/internal/model"
+	"lightkeeper/internal/service"
 	"sync"
 	"time"
 )

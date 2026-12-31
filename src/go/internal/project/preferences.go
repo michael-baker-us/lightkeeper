@@ -12,8 +12,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"portside/internal/model"
-	"portside/internal/service"
+	"lightkeeper/internal/model"
+	"lightkeeper/internal/service"
 )
 
 // Preserve the original projects.json pin list. The lists have

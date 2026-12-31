@@ -30,10 +30,9 @@ struct WorkspaceList: View {
   @EnvironmentObject var store: Store
   let query: String
   let compact: Bool
-  var menuOptions = false
+  @Binding var showingView: Bool
   let inspect: (Listener) -> Void
   @State var expanded: String?
-  @State var showingView = false
   @State private var collapsed = Set<String>()
   @State var filter = ProjectFilter.all
   @State private var height: CGFloat?
@@ -50,10 +49,9 @@ struct WorkspaceList: View {
     let items = matches.filter(filter.allows)
     let grouping = store.projectDisplay.grouping
     let groups = store.projectDisplay.sections(items)
-    let showOptions = compact ? menuOptions : showingView
     let incomplete = filter == .changed && matches.contains { $0.git != nil && $0.git?.changeCount == nil }
     VStack(spacing: 0) {
-      if compact && showOptions {
+      if compact && showingView {
         ProjectViewOptions(groups: groups, collapsed: $collapsed)
           .padding(.horizontal, 14).padding(.top, 2)
       }
@@ -93,8 +91,10 @@ struct WorkspaceList: View {
           .accessibilityLabel("Refresh projects and Git status").keyboardShortcut("r")
           .disabled(store.loadingProjects)
       }.lineLimit(1).font(Panel.caption).foregroundStyle(Color.detail)
-        .padding(.leading, 13).padding(.trailing, 8).padding(.vertical, compact ? 1 : 4)
-      if !compact && showOptions {
+        .padding(.leading, 13).padding(.trailing, 8)
+        .padding(.top, compact ? (showingView ? 3 : 5) : 4)
+        .padding(.bottom, compact ? 0 : 4)
+      if !compact && showingView {
         ProjectViewOptions(groups: groups, collapsed: $collapsed)
           .frame(maxWidth: .infinity, alignment: .trailing)
           .padding(.horizontal, 14).padding(.bottom, 3)

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"portside/internal/project"
+	"lightkeeper/internal/project"
 )
 
 var projectSorts = [...]string{"priority", "name", "folder", "branch", "ports", "memory", "changes", "last activity"}

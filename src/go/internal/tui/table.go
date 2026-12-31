@@ -10,7 +10,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"portside/internal/model"
+	"lightkeeper/internal/model"
 )
 
 type Row struct {

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"portside/internal/model"
+	"lightkeeper/internal/model"
 )
 
 type Status struct {
@@ -204,11 +204,9 @@ func readTree(ctx context.Context, root string, files *[]Change) (Status, string
 		if err != nil {
 			return Status{Error: "Git ignore settings unavailable"}, ""
 		}
-		untracked := "normal"
-		if files != nil {
-			untracked = "all"
-		}
-		b, err := git(ctx, root, "-c", "core.excludesFile="+ignore, "status", "--porcelain=v2", "--branch", "--ahead-behind", "-z", "--ignore-submodules=all", "--untracked-files="+untracked)
+		// Count the same paths in summaries and details, even in entirely new directories.
+		b, err := git(ctx, root, "-c", "core.excludesFile="+ignore, "status",
+			"--porcelain=v2", "--branch", "--ahead-behind", "-z", "--ignore-submodules=all", "--untracked-files=all")
 		if err == nil {
 			s, branch := readStatus(b, files)
 			s.Remote = cfg.remote(branch)

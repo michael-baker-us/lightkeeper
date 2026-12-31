@@ -15,7 +15,7 @@ import SwiftUI
   @Published var projectError: String?
   @Published var gitDetails = [String: GitDetailState]()
   @Published var projectsUpdated: Date?
-  @Published var desktopSection = SectionMode.ports
+  @Published var desktopSection = SectionMode.projects
   @Published var inspectionRequest: Listener.ID?
   @Published var snapshot: Snapshot?
   @Published var connected = false

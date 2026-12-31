@@ -11,8 +11,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"portside/internal/project"
-	"portside/internal/transport"
+	"lightkeeper/internal/project"
+	"lightkeeper/internal/transport"
 )
 
 type workspaceState struct {
@@ -338,7 +338,7 @@ func (m *state) workspaceLines() []string {
 		lines = append(lines, m.box(m.paint.style(mark, cyan, back, true)+cell(p.Name, fg, name)+cell(p.Branch, purple, branch)+cell(label, col, 15)+cell(p.PortList(), cyan, column), w))
 	}
 	if len(items) == 0 {
-		label := "No projects · use portside pin PATH"
+		label := "No projects · use lightkeeper pin PATH"
 		if filter != "All" {
 			label = "No " + filter + " projects · F switches filter"
 			if filter == "Changed" {

@@ -7,7 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"maps"
-	"portside/internal/model"
+	"lightkeeper/internal/model"
 	"slices"
 	"time"
 )

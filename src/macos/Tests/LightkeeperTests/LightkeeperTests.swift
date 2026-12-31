@@ -1,9 +1,9 @@
 import SwiftUI
 import XCTest
 
-@testable import Portside
+@testable import Lightkeeper
 
-final class PortsideTests: XCTestCase {
+final class LightkeeperTests: XCTestCase {
   private func multiPortSnapshot() throws -> Snapshot {
     let s = try Snapshot.example()
     let t = s.rows[1].target
@@ -89,7 +89,7 @@ final class PortsideTests: XCTestCase {
     XCTAssertEqual(details.total?.added, 70)
     XCTAssertEqual(details.commits.first?.hash, "a82f31c")
     XCTAssertNil(GitChange(path: "../outside", code: "M", openable: true, lines: nil).file(in: "/tmp/project"))
-    if let tool = ProcessInfo.processInfo.environment["PORTSIDE_TEST_CLI"] {
+    if let tool = ProcessInfo.processInfo.environment["LIGHTKEEPER_TEST_CLI"] {
       let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
       try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
       defer { try? FileManager.default.removeItem(at: root) }
@@ -101,6 +101,12 @@ final class PortsideTests: XCTestCase {
       XCTAssertNotNil(decoded.files.first?.file(in: root.path))
       XCTAssertTrue(decoded.commits.isEmpty)
     }
+  }
+
+  @MainActor func testProjectsOpenByDefault() throws {
+    let store = Store(preview: try Snapshot.example())
+    XCTAssertEqual(MenuPanel().section, .projects)
+    XCTAssertEqual(store.desktopSection, .projects)
   }
 
   @MainActor func testProjectGitViews() throws {
@@ -229,7 +235,7 @@ final class PortsideTests: XCTestCase {
     XCTAssertTrue(p.includes(snapshot.rows[1]))
     XCTAssertEqual(p.git?.summary, "3 changes")
     XCTAssertEqual(p.memory, "342 MiB")
-    if let tool = ProcessInfo.processInfo.environment["PORTSIDE_TEST_CLI"] {
+    if let tool = ProcessInfo.processInfo.environment["LIGHTKEEPER_TEST_CLI"] {
       let data = try WorkspaceClient.run(["--demo=stack", "projects", "--json"],
         helper: URL(fileURLWithPath: tool))
       let projects = try JSONDecoder().decode([Project].self, from: data)
@@ -444,7 +450,7 @@ final class PortsideTests: XCTestCase {
         now: try Date("2026-03-08T06:00:00Z", strategy: .iso8601), hour: 2, minute: 30, zone: z))
   }
   func testService() throws {
-    guard ProcessInfo.processInfo.environment["PORTSIDE_TEST_SOCKET"] == "1" else {
+    guard ProcessInfo.processInfo.environment["LIGHTKEEPER_TEST_SOCKET"] == "1" else {
       throw XCTSkip("Opt in with a temporary service")
     }
     let c = Socket()
@@ -454,7 +460,7 @@ final class PortsideTests: XCTestCase {
     XCTAssertEqual(snap.source, "live")
     let next = try c.read(Snapshot.self, id: nil)
     XCTAssertGreaterThan(next.sequence, snap.sequence)
-    if let id = ProcessInfo.processInfo.environment["PORTSIDE_TEST_CHILD"] {
+    if let id = ProcessInfo.processInfo.environment["LIGHTKEEPER_TEST_CHILD"] {
       let target = try XCTUnwrap(next.targets.first(where: { $0.id == id }))
       let request = Request(
         op: "lease", target: id, ifRevision: target.revision, durationSeconds: 2700)
@@ -467,7 +473,7 @@ final class PortsideTests: XCTestCase {
   }
   @MainActor func testMenuBarMark() throws {
     _ = NSApplication.shared
-    let images = [PortsideMark.anchor, PortsideMark.dueSoon, PortsideMark.unavailable]
+    let images = [LightkeeperMark.beacon, LightkeeperMark.dueSoon, LightkeeperMark.unavailable]
     for image in images {
       XCTAssertTrue(image.isTemplate)
       XCTAssertEqual(image.size, NSSize(width: 18, height: 18))
@@ -499,8 +505,11 @@ final class PortsideTests: XCTestCase {
     let projectOptions = size(ProjectViewOptions(groups: groups, collapsed: .constant([])))
     XCTAssertEqual(projectOptions.height, Panel.target, accuracy: 1)
     XCTAssertLessThanOrEqual(projectOptions.width, 394 - 28)
-    let addedHeight = size(MenuPanel(showingView: true)).height - size(MenuPanel()).height
-    XCTAssertEqual(addedHeight, Panel.target, accuracy: 1)
+    for section in SectionMode.allCases {
+      let addedHeight = size(MenuPanel(section: section, showingView: true)).height
+        - size(MenuPanel(section: section)).height
+      XCTAssertEqual(addedHeight, Panel.target, accuracy: 1, section.rawValue)
+    }
     XCTAssertLessThanOrEqual(filters.width + shield.width + 6, 394 - 24)
     for target in snapshot.targets {
       let badge = size(Status(t: target))
@@ -520,7 +529,7 @@ final class PortsideTests: XCTestCase {
     store.projects = try exampleProjects(snapshot) + [discoveredProject()]
 
     func panelHeight(expanded: String?) -> CGFloat {
-      let host = NSHostingView(rootView: WorkspaceList(query: "", compact: true,
+      let host = NSHostingView(rootView: WorkspaceList(query: "", compact: true, showingView: .constant(false),
         inspect: { _ in }, expanded: expanded).environmentObject(store).frame(width: 394))
       host.frame = NSRect(origin: .zero, size: host.fittingSize)
       let window = NSWindow(contentRect: host.bounds, styleMask: .borderless, backing: .buffered, defer: false)
@@ -565,76 +574,76 @@ final class PortsideTests: XCTestCase {
           win.setContentSize(host.fittingSize)
           host.layoutSubtreeIfNeeded()
           XCTAssertEqual(host.bounds.width, width, accuracy: 1, name)
-          if name == "menu-default" {
+          if name == "menu-ports" {
             XCTAssertLessThanOrEqual(host.bounds.height, 335)
           }
         }
         let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: rep)
-        if let folder = ProcessInfo.processInfo.environment["PORTSIDE_CAPTURE"] {
+        if let folder = ProcessInfo.processInfo.environment["LIGHTKEEPER_CAPTURE"] {
           try rep.representation(using: .png, properties: [:])!.write(
             to: URL(fileURLWithPath: folder + "/\(name)-\(dark ? "dark":"light").png"))
         }
       }
       try render(HStack(spacing: 24) {
-        MenuBarLabel(image: PortsideMark.anchor, count: 1, warning: "")
-        MenuBarLabel(image: PortsideMark.anchor, count: 11, warning: "")
-        MenuBarLabel(image: PortsideMark.dueSoon, count: 11, warning: "Stop due soon")
-        MenuBarLabel(image: PortsideMark.unavailable, count: nil, warning: "Offline")
+        MenuBarLabel(image: LightkeeperMark.beacon, count: 1, warning: "")
+        MenuBarLabel(image: LightkeeperMark.beacon, count: 11, warning: "")
+        MenuBarLabel(image: LightkeeperMark.dueSoon, count: 11, warning: "Stop due soon")
+        MenuBarLabel(image: LightkeeperMark.unavailable, count: nil, warning: "Offline")
       }, "menu-bar", 272, 30)
       store.projects = try exampleProjects(s) + [discoveredProject()]
-      try render(MenuPanel(section: .projects), "projects", 394)
+      try render(MenuPanel(), "menu-default", 394)
       store.hiddenProjects = [try XCTUnwrap(s.rows[1].target.projectRoot)]
       try render(MenuPanel(section: .projects), "projects-hidden", 394)
       store.projectDisplay = ProjectDisplay(column: .ports, ascending: false, grouping: .folder)
-      try render(MenuPanel(section: .projects, showingProjectView: true), "project-folders", 394)
-      try render(WorkspaceList(query: "", compact: false, inspect: { _ in },
-        showingView: true), "project-folders-narrow", 490, 440)
+      try render(MenuPanel(section: .projects, showingView: true), "project-folders", 394)
+      try render(WorkspaceList(query: "", compact: false, showingView: .constant(true),
+        inspect: { _ in }), "project-folders-narrow", 490, 440)
       let folder = try XCTUnwrap(store.projects.first { $0.pinned }?.folder)
       store.setFolderHidden(folder, hidden: true)
       try render(MenuPanel(section: .projects), "hidden-folder", 394)
       store.showHiddenProjects = true
-      try render(WorkspaceList(query: "", compact: true, inspect: { _ in },
+      try render(WorkspaceList(query: "", compact: true, showingView: .constant(false), inspect: { _ in },
         expanded: s.rows[1].target.projectRoot), "revealed-folder", 394)
       store.setFolderHidden(folder, hidden: false)
       store.showHiddenProjects = false
       store.projectDisplay.grouping = .activity
-      try render(MenuPanel(section: .projects, showingProjectView: true), "project-activity", 394)
+      try render(MenuPanel(section: .projects, showingView: true), "project-activity", 394)
       store.projectDisplay = ProjectDisplay()
       store.showHiddenProjects = true
-      try render(WorkspaceList(query: "", compact: true, inspect: { _ in },
+      try render(WorkspaceList(query: "", compact: true, showingView: .constant(false), inspect: { _ in },
         expanded: s.rows[1].target.projectRoot), "projects-revealed", 394)
       store.hiddenProjects = []
       store.showHiddenProjects = false
-      try render(WorkspaceList(query: "", compact: true, inspect: { _ in },
+      try render(WorkspaceList(query: "", compact: true, showingView: .constant(false), inspect: { _ in },
         filter: .changed), "projects-changed", 394)
       store.projectDisplay = ProjectDisplay(column: .changes, ascending: false, grouping: .gitStatus)
-      try render(MenuPanel(section: .projects, showingProjectView: true), "project-status", 394)
-      try render(WorkspaceList(query: "", compact: true, inspect: { _ in },
+      try render(MenuPanel(section: .projects, showingView: true), "project-status", 394)
+      try render(WorkspaceList(query: "", compact: true, showingView: .constant(false), inspect: { _ in },
         expanded: s.rows[1].target.projectRoot), "project-details", 394)
       let repo = try XCTUnwrap(store.projects.first { $0.pinned })
       store.loadGitDetails(repo)
       try render(GitOverview(project: repo, status: try XCTUnwrap(repo.git), inspector: true,
         filesOpen: true, historyOpen: true).padding(), "git-files", 390)
-      store.desktopSection = .projects
       try render(Desktop(), "projects-desktop", 940, 530)
+      try render(Desktop(showingView: true), "projects-desktop-options", 940, 530)
       try render(Desktop(), "projects-small", 490, 440)
       store.desktopSection = .ports
-      try render(MenuPanel(expanded: s.rows[1].id), "menu", 394)
+      try render(MenuPanel(section: .ports, expanded: s.rows[1].id), "menu", 394)
       try render(Desktop(selected: s.rows[1].id), "desktop", 940, 530)
       try render(Desktop(selected: s.rows.last?.id), "desktop-small", 810, 420)
-      try render(MenuPanel(expanded: s.rows[2].id), "menu-curfew", 394)
-      try render(MenuPanel(), "menu-default", 394)
-      try render(MenuPanel(showingView: true), "menu-options", 394)
+      try render(MenuPanel(section: .ports, expanded: s.rows[2].id), "menu-curfew", 394)
+      try render(MenuPanel(section: .ports), "menu-ports", 394)
+      try render(MenuPanel(section: .ports, showingView: true), "menu-options", 394)
       try render(ScheduleEditor(s.rows[1].target, now: store.now, editing: true).padding(), "lease-editor", 320)
       try render(ScheduleEditor(s.rows[2].target, now: store.now, editing: true).padding(), "curfew-editor", 320)
       try render(Desktop(selected: s.rows[1].id, showingView: true), "desktop-options", 940, 530)
       store.display.showProtected = true
-      try render(MenuPanel(), "menu-revealed", 394)
+      try render(MenuPanel(section: .ports), "menu-revealed", 394)
       try render(Desktop(selected: s.rows[3].id), "desktop-protected", 940, 530)
       try render(Desktop(selected: s.rows[4].id), "desktop-network", 940, 530)
       store.connected = false
-      try render(MenuPanel(), "menu-offline", 394)
+      try render(MenuPanel(section: .ports), "menu-offline", 394)
       store.connected = true
       try render(Desktop(selected: s.rows[1].id), "narrow-revealed", 490, 610)
       let deadline = try XCTUnwrap(s.rows[1].target.schedule.deadline)
@@ -642,26 +651,26 @@ final class PortsideTests: XCTestCase {
         schema: s.schema, source: s.source, sequence: s.sequence,
         capturedAt: deadline.addingTimeInterval(-89), partial: false, targets: s.targets,
         notice: nil)
-      try render(MenuPanel(), "menu-warning", 394)
+      try render(MenuPanel(section: .ports), "menu-warning", 394)
       store.snapshot = stack
       store.display = DisplayOptions(grouped: true, fullProcess: true, showProtected: true)
       let key = s.rows[1].groupID
-      try render(MenuPanel(openGroups: [key]), "menu-full", 394)
+      try render(MenuPanel(section: .ports, openGroups: [key]), "menu-full", 394)
       try render(Desktop(selected: key, openGroups: [key]), "desktop-full", 1000, 650)
       try render(Desktop(selected: key, openGroups: [key]), "narrow-full", 490, 610)
       store.display.column = .rss
       store.display.ascending = false
-      try render(MenuPanel(openGroups: [key]), "menu-group-memory", 394)
-      try render(MenuPanel(filter: .none, query: "worker"), "menu-search", 394)
+      try render(MenuPanel(section: .ports, openGroups: [key]), "menu-group-memory", 394)
+      try render(MenuPanel(section: .ports, filter: .none, query: "worker"), "menu-search", 394)
       try render(Desktop(selected: key), "desktop-sort", 810, 420)
-      try render(MenuPanel(filter: .protected, query: "worker"), "menu-empty", 394)
+      try render(MenuPanel(section: .ports, filter: .protected, query: "worker"), "menu-empty", 394)
       store.display.showProtected = false
-      try render(MenuPanel(), "menu-filtered", 394)
+      try render(MenuPanel(section: .ports), "menu-filtered", 394)
       try render(Desktop(selected: key), "desktop-filtered", 490, 440)
       var onlyProtected = s
       onlyProtected.targets.removeAll { $0.protectedReason == nil }
       store.snapshot = onlyProtected
-      try render(MenuPanel(), "menu-only-protected", 394)
+      try render(MenuPanel(section: .ports), "menu-only-protected", 394)
     }
   }
 }

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"portside/internal/model"
-	"portside/internal/transport"
+	"lightkeeper/internal/model"
+	"lightkeeper/internal/transport"
 )
 
 func TestDoctorRejectsBadResponses(t *testing.T) {
@@ -20,7 +20,7 @@ func TestDoctorRejectsBadResponses(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
-	t.Setenv("PORTSIDE_HOME", dir)
+	t.Setenv("LIGHTKEEPER_HOME", dir)
 	listener, err := transport.Listen(dir)
 	if err != nil {
 		t.Fatal(err)

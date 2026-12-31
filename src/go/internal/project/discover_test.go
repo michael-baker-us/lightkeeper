@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"portside/internal/demo"
-	"portside/internal/model"
+	"lightkeeper/internal/demo"
+	"lightkeeper/internal/model"
 )
 
 func TestWorkspaceDiscovery(t *testing.T) {

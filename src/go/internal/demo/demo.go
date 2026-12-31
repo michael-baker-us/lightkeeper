@@ -2,7 +2,7 @@
 package demo
 
 import (
-	"portside/internal/model"
+	"lightkeeper/internal/model"
 	"slices"
 	"time"
 )

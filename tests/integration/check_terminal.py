@@ -1,7 +1,7 @@
 """Exercise the compiled program on a real PTY, without any live mutations."""
 import fcntl, json, os, pty, select, struct, subprocess, termios, time, signal
-binary = "build/portside"
-env = dict(os.environ, NO_COLOR="1", TERM="xterm-256color", PORTSIDE_HOME="/dev/null/no-daemon")
+binary = "build/lightkeeper"
+env = dict(os.environ, NO_COLOR="1", TERM="xterm-256color", LIGHTKEEPER_HOME="/dev/null/no-daemon")
 assert json.loads(subprocess.check_output([binary,"--demo","ls","--json"],env=env))["source"]=="demo"
 assert b"\033" not in subprocess.check_output([binary],env=env)
 grouped=subprocess.check_output([binary,"--demo=stack","ls","--group"],env=env)
@@ -100,15 +100,15 @@ for finish in (b'q',b'\x03',signal.SIGINT):
         # frame alone, including while the clock updates.
         p.send_signal(signal.SIGWINCH)
         unchanged=read(1.2)
-        assert b"PORTSIDE" not in unchanged and b"\x1b[?1049" not in unchanged
+        assert b"LIGHTKEEPER" not in unchanged and b"\x1b[?1049" not in unchanged
         size(24,80)
         p.send_signal(signal.SIGWINCH)
         resized=read(.25)
-        assert b"PORTSIDE" in resized and b"Snowshift" in resized
+        assert b"LIGHTKEEPER" in resized and b"Snowshift" in resized
         assert b"\x1b[?1049" not in resized
         # During a fast shrink, an in-flight repaint may now be taller
         # than the window. Full repaints must not scroll at the bottom.
-        repaint=resized[resized.index(b"PORTSIDE"):resized.index(b"q quit")]
+        repaint=resized[resized.index(b"LIGHTKEEPER"):resized.index(b"q quit")]
         assert b"\n" not in repaint
         send(b"l45m")
         result=send(b"\r")

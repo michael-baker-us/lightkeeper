@@ -2,8 +2,8 @@
 import PackageDescription
 
 let package = Package(
-  name: "Portside", platforms: [.macOS(.v14)],
+  name: "Lightkeeper", platforms: [.macOS(.v14)],
   targets: [
-    .executableTarget(name: "Portside"),
-    .testTarget(name: "PortsideTests", dependencies: ["Portside"]),
+    .executableTarget(name: "Lightkeeper"),
+    .testTarget(name: "LightkeeperTests", dependencies: ["Lightkeeper"]),
   ])

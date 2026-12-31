@@ -5,8 +5,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"portside/internal/model"
-	"portside/internal/project"
+	"lightkeeper/internal/model"
+	"lightkeeper/internal/project"
 )
 
 // Keep just the last inspection, and drop it on workspace refresh.

@@ -11,10 +11,14 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"portside/internal/service"
+	"lightkeeper/internal/service"
 )
 
 func Home() string {
+	if dir := os.Getenv("LIGHTKEEPER_HOME"); dir != "" {
+		return dir
+	}
+	// Keep existing clients and schedules on the same private socket.
 	if dir := os.Getenv("PORTSIDE_HOME"); dir != "" {
 		return dir
 	}
@@ -41,7 +45,7 @@ type Listener struct {
 	lock *os.File
 }
 
-var ErrLocked = errors.New("Portside lock unavailable")
+var ErrLocked = errors.New("Lightkeeper lock unavailable")
 
 func (l *Listener) Close() error { err := l.UnixListener.Close(); l.lock.Close(); return err }
 func ValidateHome(dir string) error {

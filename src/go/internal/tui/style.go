@@ -30,7 +30,7 @@ type palette struct {
 func colors() palette {
 	_, off := os.LookupEnv("NO_COLOR")
 	profile := colorprofile.Detect(os.Stdout, os.Environ())
-	return palette{profile, off || profile < colorprofile.ANSI, os.Getenv("PORTSIDE_ASCII") != "" || os.Getenv("LC_ALL") == "C", profile == colorprofile.ANSI}
+	return palette{profile, off || profile < colorprofile.ANSI, os.Getenv("LIGHTKEEPER_ASCII") != "" || os.Getenv("PORTSIDE_ASCII") != "" || os.Getenv("LC_ALL") == "C", profile == colorprofile.ANSI}
 }
 
 func (p palette) style(text, color, back string, bold bool) string {

@@ -11,7 +11,7 @@ import tempfile
 import termios
 import time
 
-binary = "./build/portside"
+binary = "./build/lightkeeper"
 
 
 class Dashboard:
@@ -43,17 +43,17 @@ class Dashboard:
 
 with tempfile.TemporaryDirectory(dir="/tmp") as root:
     def home(name):
-        return dict(os.environ, TERM="xterm-256color", NO_COLOR="1", HOME=root, PORTSIDE_HOME=root + "/" + name)
+        return dict(os.environ, TERM="xterm-256color", NO_COLOR="1", HOME=root, LIGHTKEEPER_HOME=root + "/" + name)
 
     def socket(env):
-        return Path(env["PORTSIDE_HOME"]) / "portside.sock"
+        return Path(env["LIGHTKEEPER_HOME"]) / "portside.sock"
 
     passive, live = home("passive"), home("live")
     report = subprocess.check_output([binary, "doctor"], env=passive)
     assert b"Service idle" in report and b"Process discovery" in report
-    assert not Path(passive["PORTSIDE_HOME"]).exists()
+    assert not Path(passive["LIGHTKEEPER_HOME"]).exists()
     damaged = home("damaged")
-    folder = Path(damaged["PORTSIDE_HOME"])
+    folder = Path(damaged["LIGHTKEEPER_HOME"])
     folder.mkdir(mode=0o700)
     schedules = folder / "schedules.json"
     schedules.write_bytes(b"broken")
@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory(dir="/tmp") as root:
         first = Dashboard(passive, "--read-only", "--hide-protected")
         dashboards.append(first)
         first.expect(b"Direct scan")
-        assert not Path(passive["PORTSIDE_HOME"]).exists()
+        assert not Path(passive["LIGHTKEEPER_HOME"]).exists()
         os.write(first.fd, b"m")
         first.expect(b"LIVE")
         assert socket(passive).is_socket()

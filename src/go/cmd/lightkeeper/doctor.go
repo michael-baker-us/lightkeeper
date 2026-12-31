@@ -9,10 +9,10 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"portside/internal/discovery"
-	"portside/internal/model"
-	"portside/internal/service"
-	"portside/internal/transport"
+	"lightkeeper/internal/discovery"
+	"lightkeeper/internal/model"
+	"lightkeeper/internal/service"
+	"lightkeeper/internal/transport"
 )
 
 // Use the normal permission checks and v1 list handshake. Never launch the
@@ -24,7 +24,7 @@ func doctor(ctx context.Context, out io.Writer) int {
 		fmt.Fprintln(out, "✗", model.Clean(message))
 		status = 1
 	}
-	fmt.Fprintln(out, "Portside ·", model.Clean(dir))
+	fmt.Fprintln(out, "Lightkeeper ·", model.Clean(dir))
 	if err := transport.ValidateHome(dir); err != nil {
 		failCheck(err.Error())
 		return status

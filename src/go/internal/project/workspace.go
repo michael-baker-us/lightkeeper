@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"portside/internal/model"
+	"lightkeeper/internal/model"
 )
 
 type Project struct {

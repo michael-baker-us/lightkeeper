@@ -3,13 +3,12 @@ import SwiftUI
 struct MenuPanel: View {
   @EnvironmentObject var store: Store
   @Environment(\.openWindow) var openWindow
-  @State var section = SectionMode.ports
+  @State var section = SectionMode.projects
   @State var expanded: String?
   @State var openGroups = Set<String>()
   @State var filter = Filter.all
   @State var query = ""
   @State var showingView = false
-  @State var showingProjectView = false
   @State private var searching = false
   @FocusState private var searchFocused: Bool
   @State private var measuredHeight: CGFloat?
@@ -20,7 +19,7 @@ struct MenuPanel: View {
     let list = store.display.items(rows, expanded: openGroups)
     VStack(spacing: 0) {
       HStack(spacing: 7) {
-        Image(nsImage: PortsideMark.anchor).renderingMode(.template).resizable()
+        Image(nsImage: LightkeeperMark.beacon).renderingMode(.template).resizable()
           .frame(width: 16, height: 16).foregroundStyle(.white)
           .frame(width: Panel.controlHeight, height: Panel.controlHeight)
           .background(
@@ -37,12 +36,11 @@ struct MenuPanel: View {
             .foregroundStyle(searching || !query.isEmpty ? Color.brand : Color.detail)
         }.buttonStyle(.plain).keyboardShortcut("f")
           .accessibilityLabel("Search").help("Search (⌘F)")
-        if section == .ports { ViewButton(showing: $showingView) }
-        if section == .projects { ViewButton(showing: $showingProjectView, projects: true) }
+        ViewButton(showing: $showingView, projects: section == .projects)
         Menu {
           SettingsLink { Text("Settings…") }.keyboardShortcut(",")
           Divider()
-          Button("Quit Portside") { NSApp.terminate(nil) }.keyboardShortcut("q")
+          Button("Quit Lightkeeper") { NSApp.terminate(nil) }.keyboardShortcut("q")
         } label: {
           Image(systemName: "ellipsis").panelIcon().foregroundStyle(Color.detail)
         }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)
@@ -50,7 +48,7 @@ struct MenuPanel: View {
       }.padding(.horizontal, 12).padding(.top, 8)
       if searching || !query.isEmpty { searchField }
       if section != .ports {
-        WorkspaceList(query: query, compact: true, menuOptions: showingProjectView) { row in
+        WorkspaceList(query: query, compact: true, showingView: $showingView) { row in
           query = ""
           filter = .all
           openGroups.insert(row.groupID)
@@ -119,7 +117,7 @@ struct MenuPanel: View {
           NSApp.activate(ignoringOtherApps: true)
         } label: {
           HStack(spacing: 4) {
-            Text(section != .ports || expanded == nil ? "Open Portside" : "Inspect port")
+            Text(section != .ports || expanded == nil ? "Open Lightkeeper" : "Inspect port")
             Image(systemName: "arrow.up.right").font(Panel.chevron)
           }.font(Panel.control).frame(height: Panel.target).contentShape(Rectangle())
         }.buttonStyle(.plain).foregroundStyle(Color.brand).keyboardShortcut("o")

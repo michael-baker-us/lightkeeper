@@ -12,8 +12,8 @@ import threading
 import time
 from pathlib import Path
 
-CLI = "build/portside"
-APP = "build/Portside.app/Contents/MacOS/Portside"
+CLI = "build/lightkeeper"
+APP = "build/Lightkeeper.app/Contents/MacOS/Lightkeeper"
 
 
 def latency(env):
@@ -45,7 +45,7 @@ def drain(fd):
 
 
 with tempfile.TemporaryDirectory(prefix="ps-", dir="/tmp") as directory:
-    env = dict(os.environ, PORTSIDE_HOME=directory, TERM="xterm-256color", COLORTERM="truecolor")
+    env = dict(os.environ, LIGHTKEEPER_HOME=directory, TERM="xterm-256color", COLORTERM="truecolor")
     env.pop("NO_COLOR", None)
     print("Direct discovery")
     latency(env)

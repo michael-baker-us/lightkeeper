@@ -7,8 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"portside/internal/model"
-	"portside/internal/project"
+	"lightkeeper/internal/model"
+	"lightkeeper/internal/project"
 )
 
 func TestWorkspaceNavigation(t *testing.T) {

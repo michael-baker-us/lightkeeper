@@ -5,7 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"portside/internal/model"
+	"lightkeeper/internal/model"
 )
 
 func (m *state) toggleMode() tea.Cmd {

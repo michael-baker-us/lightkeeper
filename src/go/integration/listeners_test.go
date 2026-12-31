@@ -9,10 +9,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"portside/internal/discovery"
-	"portside/internal/model"
-	"portside/internal/service"
-	"portside/internal/transport"
+	"lightkeeper/internal/discovery"
+	"lightkeeper/internal/model"
+	"lightkeeper/internal/service"
+	"lightkeeper/internal/transport"
 	"strconv"
 	"strings"
 	"testing"
@@ -102,17 +102,17 @@ for(let i=0;i<2;i++){let s=net.createServer().listen(0,'127.0.0.1',()=>console.l
 		}
 		s = r.Result
 	}
-	if os.Getenv("PORTSIDE_CROSS") == "1" {
+	if os.Getenv("LIGHTKEEPER_CROSS") == "1" {
 		c.Close()
 		root, err := filepath.Abs("../../..")
 		if err != nil {
 			t.Fatal(err)
 		}
-		cli := filepath.Join(root, "build", "portside")
+		cli := filepath.Join(root, "build", "lightkeeper")
 		run := func(binary string, args ...string) string {
 			command := exec.Command(binary, args...)
 			command.Dir = root
-			command.Env = append(os.Environ(), "PORTSIDE_HOME="+dir, "PORTSIDE_TEST_SOCKET=1", "PORTSIDE_TEST_CHILD="+original.ID)
+			command.Env = append(os.Environ(), "LIGHTKEEPER_HOME="+dir, "LIGHTKEEPER_TEST_SOCKET=1", "LIGHTKEEPER_TEST_CHILD="+original.ID)
 			b, err := command.CombinedOutput()
 			if err != nil {
 				t.Fatalf("%s %v: %v %s", binary, args, err, b)

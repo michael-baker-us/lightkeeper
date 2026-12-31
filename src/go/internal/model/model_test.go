@@ -1,8 +1,8 @@
 package model_test
 
 import (
-	"portside/internal/demo"
-	"portside/internal/model"
+	"lightkeeper/internal/demo"
+	"lightkeeper/internal/model"
 	"testing"
 	"time"
 )

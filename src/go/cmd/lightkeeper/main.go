@@ -11,14 +11,14 @@ import (
 
 	"github.com/charmbracelet/x/term"
 
-	"portside/internal/demo"
-	"portside/internal/model"
-	"portside/internal/tui"
+	"lightkeeper/internal/demo"
+	"lightkeeper/internal/model"
+	"lightkeeper/internal/tui"
 )
 
 func main() { os.Exit(run(os.Args[1:])) }
 func fail(code int, msg string) int {
-	fmt.Fprintln(os.Stderr, "portside:", model.Clean(msg))
+	fmt.Fprintln(os.Stderr, "lightkeeper:", model.Clean(msg))
 	return code
 }
 
@@ -30,19 +30,19 @@ func problem(e *model.Fault) int {
 	return fail(code, e.Message)
 }
 
-const usage = `portside [--read-only | --demo | --demo=stack] [--group] [--full-process] [--hide-protected]
-portside ls [--group | --json] [--hide-protected]
-portside inspect PORT [--target ID] [--json]
-portside {lease PORT 45m | at PORT HH:MM | release PORT | stop PORT} [--target ID --yes]
-portside {projects | git} [--json] [--hide-protected] [--show-hidden]
-portside git details PATH [--json]
-portside git fetch PATH REMOTE DESTINATION --yes
-portside {pin | unpin | hide | unhide} [PATH]
-portside rescan
-portside folders [add PATH | remove PATH | exclude PATH | include PATH | reset]
-portside folders {hide | unhide} PATH
-portside doctor
-portside daemon
+const usage = `lightkeeper [--read-only | --demo | --demo=stack] [--group] [--full-process] [--hide-protected]
+lightkeeper ls [--group | --json] [--hide-protected]
+lightkeeper inspect PORT [--target ID] [--json]
+lightkeeper {lease PORT 45m | at PORT HH:MM | release PORT | stop PORT} [--target ID --yes]
+lightkeeper {projects | git} [--json] [--hide-protected] [--show-hidden]
+lightkeeper git details PATH [--json]
+lightkeeper git fetch PATH REMOTE DESTINATION --yes
+lightkeeper {pin | unpin | hide | unhide} [PATH]
+lightkeeper rescan
+lightkeeper folders [add PATH | remove PATH | exclude PATH | include PATH | reset]
+lightkeeper folders {hide | unhide} PATH
+lightkeeper doctor
+lightkeeper daemon
 
   Live mode starts the local service automatically.
   --read-only       Start with changes disabled. Press m to toggle live mode.

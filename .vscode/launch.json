@@ -4,21 +4,21 @@
             "type": "swift",
             "request": "launch",
             "args": [],
-            "cwd": "${workspaceFolder:portside}/src/macos",
-            "name": "Debug Portside (src/macos)",
-            "target": "Portside",
+            "cwd": "${workspaceFolder}/src/macos",
+            "name": "Debug Lightkeeper (src/macos)",
+            "target": "Lightkeeper",
             "configuration": "debug",
-            "preLaunchTask": "swift: Build Debug Portside (src/macos)"
+            "preLaunchTask": "swift: Build Debug Lightkeeper (src/macos)"
         },
         {
             "type": "swift",
             "request": "launch",
             "args": [],
-            "cwd": "${workspaceFolder:portside}/src/macos",
-            "name": "Release Portside (src/macos)",
-            "target": "Portside",
+            "cwd": "${workspaceFolder}/src/macos",
+            "name": "Release Lightkeeper (src/macos)",
+            "target": "Lightkeeper",
             "configuration": "release",
-            "preLaunchTask": "swift: Build Release Portside (src/macos)"
+            "preLaunchTask": "swift: Build Release Lightkeeper (src/macos)"
         }
     ]
 }

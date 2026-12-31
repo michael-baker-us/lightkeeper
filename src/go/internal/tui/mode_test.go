@@ -8,8 +8,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"portside/internal/demo"
-	"portside/internal/model"
+	"lightkeeper/internal/demo"
+	"lightkeeper/internal/model"
 )
 
 func modeFixture() *state {

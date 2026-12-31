@@ -70,7 +70,7 @@ struct WorkspaceSnapshot: Decodable {
 // It exits after each request. No process is started by a port refresh.
 enum WorkspaceClient {
   static func run(_ args: [String], helper: URL = Bundle.main.bundleURL
-    .appendingPathComponent("Contents/Helpers/portside")) throws -> Data {
+    .appendingPathComponent("Contents/Helpers/lightkeeper")) throws -> Data {
     let process = Process()
     let output = Pipe()
     process.executableURL = helper

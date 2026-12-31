@@ -1,10 +1,10 @@
 """Only invoked by the gated cross-client integration harness."""
 import os, fcntl, struct, pty, subprocess, termios, select, time, sys
-assert os.environ["PORTSIDE_HOME"].startswith("/tmp/ps-")
-assert os.environ["PORTSIDE_TEST_CHILD"]
+assert os.environ["LIGHTKEEPER_HOME"].startswith("/tmp/ps-")
+assert os.environ["LIGHTKEEPER_TEST_CHILD"]
 master,slave=pty.openpty()
 fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack("HHHH",30,100,0,0))
-p=subprocess.Popen(["build/portside","--read-only"],stdin=slave,stdout=slave,stderr=slave,env=dict(os.environ,NO_COLOR="1",TERM="xterm"))
+p=subprocess.Popen(["build/lightkeeper","--read-only"],stdin=slave,stdout=slave,stderr=slave,env=dict(os.environ,NO_COLOR="1",TERM="xterm"))
 def send(value):
     os.write(master,value)
     deadline=time.monotonic()+.35

@@ -1,10 +1,16 @@
-# Portside implementation status
+# Lightkeeper implementation status
+
+The local builds are `build/Lightkeeper.app`, `build/lightkeeper` and `build/Lightkeeper.zip`. See the [README](../README.md) for the current commands. The renamed clients share the original socket and saved settings. The app and menu bar use a lighthouse mark, with light and dark previews under `build/evidence/lightkeeper/`.
+
+## Portside build history
+
+The paths, commands and checksums below describe earlier builds under the original name.
 
 Local macOS build, December 30, 2026. Mac15,13, macOS 26.7.3 arm64, Xcode 26.6, Swift 6.3.3, Go 1.26.12 and Node 22.13.1. The local archive SHA-256 is `59fb035c607015544c8cd2848aba1a78841b8807f945528da65efdfafa586e93`.
 
 Run `build/portside --demo` directly. Go was absent from PATH, so the build used a checksum-verified temporary toolchain. In this workspace, while it exists, use `export PATH=/tmp/portside.nm0BVc/go/bin:$PATH` to rebuild. See [README](../README.md) for the live workflow.
 
-## Checks passed
+### Checks passed
 
 - Expanding View adds a single 26 pt row in the menu and desktop. The sizing test checks the row and the menu height change. All 13 Swift tests and the isolated package check passed. See `build/evidence/slim/` for light and dark previews.
 

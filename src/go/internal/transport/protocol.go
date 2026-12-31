@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"portside/internal/model"
+	"lightkeeper/internal/model"
 )
 
 const maxFrame = 1 << 20

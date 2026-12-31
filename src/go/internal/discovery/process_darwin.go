@@ -23,8 +23,8 @@ import (
 	"golang.org/x/sys/unix"
 	"os"
 	"path/filepath"
-	"portside/internal/model"
-	"portside/internal/project"
+	"lightkeeper/internal/model"
+	"lightkeeper/internal/project"
 	"slices"
 	"strconv"
 	"strings"
@@ -68,7 +68,7 @@ func inspect(ctx context.Context, o owner) model.Target {
 	reason := "shared"
 	lower := strings.ToLower(name)
 	switch {
-	case o.pid <= 1 || o.pid == os.Getpid() || strings.HasPrefix(exe, "/System/") || strings.HasPrefix(exe, "/usr/libexec/") || lower == "controlcenter" || lower == "portside":
+	case o.pid <= 1 || o.pid == os.Getpid() || strings.HasPrefix(exe, "/System/") || strings.HasPrefix(exe, "/usr/libexec/") || lower == "controlcenter" || lower == "lightkeeper" || lower == "portside":
 		reason = "system"
 	case o.uid != os.Geteuid() || o.uid == 0:
 		reason = "foreign"

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"portside/internal/discovery"
-	"portside/internal/model"
-	"portside/internal/transport"
+	"lightkeeper/internal/discovery"
+	"lightkeeper/internal/model"
+	"lightkeeper/internal/transport"
 )
 
 func read(ctx context.Context, start bool) (model.Snapshot, string, error) {

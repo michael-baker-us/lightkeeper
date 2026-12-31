@@ -1,4 +1,4 @@
- ◐ PORTSIDE   6 ports  /  1.43 GiB  /  3 timed                                       DEMO  16:00:00
+ ◐ LIGHTKEEPER   6 ports  /  1.43 GiB  /  3 timed                                    DEMO  16:00:00
 
 ╭─ Listeners ────────────────────────────────────────────────────────────────────────── sort port ─╮
 │   PORT   PROJECT         PROCESS        RSS     now       30          60        90m  STOP        │
