@@ -91,36 +91,32 @@ struct ScheduleEditor: View {
     return name + " " + d.formatted(date: .omitted, time: .shortened) + " · " + zone
   }
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 5) {
       if let reason = t.reason {
-        Label(reason + " · Read only", systemImage: "lock").foregroundStyle(.secondary)
+        Label(reason + " · Read only", systemImage: "lock.fill").foregroundStyle(PortStyle.protected.ink)
       } else {
         if review {
           Label(
             "Schedule changed. Review before applying.", systemImage: "arrow.triangle.2.circlepath"
-          ).foregroundStyle(.orange)
+          ).foregroundStyle(PortStyle.protected.ink)
         }
-        HStack(spacing: 2) {
+        HStack(spacing: 1) {
           ForEach(Mode.allCases, id: \.self) { opt in
             Button {
               mode = opt
             } label: {
               HStack(spacing: 4) {
-                Image(systemName: opt.symbol).font(.caption)
+                Image(systemName: opt.symbol).foregroundStyle(opt.style.ink)
                 Text(opt.label)
               }
-              .frame(maxWidth: .infinity).frame(height: 26)
-              .background(
-                mode == opt ? Color(nsColor: .controlBackgroundColor) : Color.clear,
-                in: RoundedRectangle(cornerRadius: 6)
-              )
-              .contentShape(Rectangle())
+              .frame(maxWidth: .infinity)
+              .segment(selected: mode == opt, tint: opt.style.ink)
             }.buttonStyle(.plain).accessibilityAddTraits(mode == opt ? .isSelected : [])
           }
-        }.padding(3).background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+        }.segmentTrack()
         switch mode {
         case .none:
-          Text("Leave the process running without a deadline.").foregroundStyle(.secondary)
+          Text("Keep running until stopped manually.").foregroundStyle(Color.detail)
             .fixedSize(horizontal: false, vertical: true)
         case .lease:
           HStack(spacing: 6) {
@@ -130,40 +126,45 @@ struct ScheduleEditor: View {
             Text("min")
             Spacer(minLength: 0)
             ForEach([30, 60, 120], id: \.self) { n in
-              Button(n == 30 ? "30m" : "\(n/60)h") { input = String(n) }
-                .buttonStyle(.bordered).tint(input == String(n) ? .brand : nil)
+              let selected = input == String(n)
+              Button { input = String(n) } label: {
+                Text(n == 30 ? "30m" : "\(n/60)h")
+                  .foregroundStyle(selected ? Color.brand : Color.primary)
+                  .panelControl(width: 36, fill: selected ? Color.brand.opacity(0.12) : Panel.surface)
+              }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
             }
           }
           if let seconds {
             Text(day(store.now.addingTimeInterval(Double(seconds)))).monospacedDigit()
-              .foregroundStyle(.secondary)
+              .foregroundStyle(Color.detail)
           } else {
-            Text("Enter 1 to 525600 whole minutes.").foregroundStyle(.red)
+            Text("Enter 1 to 525600 whole minutes.").foregroundStyle(PortStyle.danger.ink)
           }
         case .curfew:
           DatePicker("Stop at", selection: $clock, displayedComponents: .hourAndMinute)
             .datePickerStyle(.field)
           if let preview {
-            Text(day(preview)).foregroundStyle(.secondary)
+            Text(day(preview)).foregroundStyle(Color.detail)
           } else {
-            Text("This local time does not exist.").foregroundStyle(.red)
+            Text("This local time does not exist.").foregroundStyle(PortStyle.danger.ink)
           }
         }
-        Text("PID " + String(t.pid) + "  ·  " + t.scope).font(
-          .system(.caption, design: .monospaced)
-        )
-        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text("PID " + String(t.pid) + "  ·  " + t.scope)
+          .font(Panel.caption.monospaced()).foregroundStyle(Color.detail).fixedSize(horizontal: false, vertical: true)
         HStack(spacing: 8) {
-          Button("Stop now…", role: .destructive) { asking = true }.buttonStyle(.plain)
-            .foregroundStyle(.red)
+          Button(role: .destructive) { asking = true } label: {
+            Text("Stop now…").font(Panel.control).frame(height: Panel.target).contentShape(Rectangle())
+          }.buttonStyle(.plain).foregroundStyle(PortStyle.danger.ink)
           Spacer(minLength: 0)
-          Button("Cancel") {
+          Button {
             review = false
             reset()
             cancel?()
+          } label: {
+            Text("Cancel").font(Panel.control).frame(height: Panel.target).contentShape(Rectangle())
           }.buttonStyle(.plain)
           Button(mode == .none ? "Apply" : mode == .lease ? "Set lease" : "Set curfew") { submit() }
-            .buttonStyle(ApplyStyle())
+            .buttonStyle(PanelButtonStyle(primary: true))
             .disabled(mode == .lease && seconds == nil || mode == .curfew && preview == nil)
         }
         .alert("Stop \(t.owner) now?", isPresented: $asking) {
@@ -173,7 +174,7 @@ struct ScheduleEditor: View {
           Text("Send SIGTERM to PID " + String(t.pid) + " on " + t.scope + ".")
         }
       }
-    }.font(.callout).controlSize(.small)
+    }.font(Panel.detail).controlSize(.small)
       .disabled(!store.usable || revision != t.revision)
       .onAppear { resolve() }
       .onChange(of: mode) {
@@ -191,16 +192,5 @@ struct ScheduleEditor: View {
         sent = false
       }
       .onChange(of: store.connected) { if !store.connected { asking = false } }
-  }
-}
-
-private struct ApplyStyle: ButtonStyle {
-  @Environment(\.isEnabled) var enabled
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label.fontWeight(.medium).foregroundStyle(.white).padding(.horizontal, 12).frame(
-      height: 28
-    )
-    .background(Color.action, in: RoundedRectangle(cornerRadius: 8))
-    .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
   }
 }

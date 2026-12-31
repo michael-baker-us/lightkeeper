@@ -13,12 +13,16 @@ import SwiftUI
   private var windows = Set<String>()
   var usable: Bool { connected && snapshot?.partial == false && !writing }
   private var visibleSnapshot: Snapshot? {
-    guard display.hideProtected, var visible = snapshot else { return snapshot }
+    guard !display.showProtected, var visible = snapshot else { return snapshot }
     visible.targets.removeAll { $0.protectedReason != nil }
     return visible
   }
   var rows: [Listener] { visibleSnapshot?.rows ?? [] }
   var portCount: Int? { visibleSnapshot?.count }
+  var protectedPortCount: Int {
+    guard let snapshot else { return 0 }
+    return Set(snapshot.targets.lazy.filter { $0.protectedReason != nil }.flatMap(\.ports)).count
+  }
   var now: Date { snapshot?.source == "demo" ? snapshot!.capturedAt : Date() }
   init(preview: Snapshot? = nil) {
     if let preview {

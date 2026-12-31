@@ -1,19 +1,5 @@
 import SwiftUI
 
-enum Filter: String, CaseIterable {
-  case all = "All"
-  case timed = "Scheduled"
-  case none = "No limit"
-  case protected = "Protected"
-  func allows(_ t: Target) -> Bool {
-    switch self {
-    case .all: return true
-    case .timed: return t.schedule.deadline != nil
-    case .none: return t.protectedReason == nil && t.schedule.mode == .none
-    case .protected: return t.protectedReason != nil
-    }
-  }
-}
 struct Desktop: View {
   @EnvironmentObject var store: Store
   @State var selected: String?
@@ -22,7 +8,8 @@ struct Desktop: View {
   @State var openGroups = Set<String>()
   @State private var showDetail = false
   var body: some View {
-    let rows = store.rows.filter { $0.matches(query) && filter.allows($0.target) }
+    let listeners = store.rows
+    let rows = filter.matching(listeners, query: query)
     let list = store.display.items(rows, expanded: openGroups)
     let active =
       list.first { $0.id == selected }
@@ -32,94 +19,84 @@ struct Desktop: View {
       } ?? list.first
     VStack(spacing: 0) {
       GeometryReader { g in
-        let wide = g.size.width >= 826
+        let wide = g.size.width >= 810
         HStack(spacing: 0) {
           if wide || !showDetail || active == nil {
             browser(
-              list, count: rows.count, wide: wide, room: wide ? g.size.width - 333 : g.size.width)
+              list, count: rows.count, empty: listeners.isEmpty, wide: wide,
+              room: wide && active != nil ? g.size.width - 321 : g.size.width)
           }
           if let active, wide || showDetail {
             Divider()
             VStack(alignment: .leading, spacing: 0) {
               if !wide {
-                Button("‹  All listeners") { showDetail = false }.buttonStyle(.link).padding([
-                  .top, .horizontal,
-                ])
+                Button { showDetail = false } label: {
+                  Label("All listeners", systemImage: "chevron.left")
+                    .font(Panel.control).frame(height: Panel.target).contentShape(Rectangle())
+                }.buttonStyle(.plain).foregroundStyle(Color.brand)
+                  .padding(.horizontal, 14).padding(.top, 6)
               }
               if let listener = active.listener {
                 Inspector(row: listener).id(listener.id + String(store.session))
               } else {
                 GroupInspector(item: active)
               }
-            }.frame(width: wide ? 332 : nil).background(.primary.opacity(0.035))
+            }.frame(width: wide ? 320 : nil).background(.primary.opacity(0.035))
           }
         }
       }
       Divider()
       Health()
     }.searchable(text: $query, prompt: "Port, repo or process")
-      .onChange(of: store.display.hideProtected) {
-        if store.display.hideProtected && filter == .protected { filter = .all }
-      }
       .onChange(of: list.map(\.id), initial: true) { selected = active?.id }
       .onAppear { store.visible("desktop", true) }.onDisappear { store.visible("desktop", false) }
       .tint(.brand)
   }
-  func browser(_ list: [ListenerItem], count: Int, wide: Bool, room: CGFloat) -> some View {
+  func browser(_ list: [ListenerItem], count: Int, empty: Bool, wide: Bool, room: CGFloat) -> some View {
     let column = store.display.column
     let ascending = store.display.ascending
-    let processWidth: CGFloat = store.display.fullProcess ? min(210, max(103, room - 492)) : 103
+    let processWidth = min(store.display.fullProcess ? 220 : 165, max(100, (room - 310) * 0.43))
     let columns = Column.allCases.filter {
-      !($0 == .rss && room < 570 || $0 == .process && room < 470)
+      !($0 == .rss && room < 550 || $0 == .process && room < 470)
     }
-    return VStack(alignment: .leading, spacing: 9) {
-      HStack(spacing: 3) {
-        let filters = Filter.allCases.filter { !store.display.hideProtected || $0 != .protected }
-        ForEach(filters, id: \.self) { f in
-          Button {
-            filter = f
-          } label: {
-            Text(f == .all && store.display.hideProtected ? "Unprotected" : f.rawValue)
-              .font(.callout.weight(.medium))
-              .foregroundStyle(filter == f ? Color.brand : Color.secondary)
-              .padding(.horizontal, 10).padding(.vertical, 6).background(
-                filter == f ? Color.brand.opacity(0.12) : Color.clear,
-                in: RoundedRectangle(cornerRadius: 8))
-          }.buttonStyle(.plain).accessibilityAddTraits(filter == f ? .isSelected : [])
-        }
-        Spacer()
-        Text(String(count)).monospacedDigit().foregroundStyle(.secondary)
-        ViewOptionsMenu().padding(.leading, 6)
-      }.padding(.bottom, 5)
+    return VStack(alignment: .leading, spacing: 0) {
+      ViewThatFits(in: .horizontal) {
+        toolbar(count: count)
+        toolbar()
+        toolbar(compact: true)
+      }.padding(.bottom, 2)
       HStack(spacing: 6) {
         ForEach(columns, id: \.self) { c in
           Button {
-            store.display.sort(by: c)
+            store.display.selectHeader(c)
           } label: {
+            let alignment: Alignment = c == .stop || c == .rss ? .trailing : .leading
             HStack(spacing: 4) {
               Text(c.rawValue)
               if column == c {
-                Image(systemName: ascending ? "chevron.up" : "chevron.down").font(
-                  .system(size: 9, weight: .bold))
+                Image(systemName: ascending ? "chevron.up" : "chevron.down").font(Panel.chevron)
               }
             }
-          }.buttonStyle(.plain).frame(
-            width: c == .process ? processWidth : c.size,
-            alignment: c == .stop ? .trailing : .leading
-          )
-          .frame(maxWidth: c == .owner ? .infinity : nil, alignment: .leading)
+            .foregroundStyle(column == c ? Color.brand : Color.detail)
+            .frame(width: c == .process ? processWidth : c.size, height: Panel.target, alignment: alignment)
+            .frame(maxWidth: c == .owner ? .infinity : nil, alignment: .leading)
+            .contentShape(Rectangle())
+          }.buttonStyle(.plain)
+          .accessibilityValue(column == c ? (ascending ? "Ascending" : "Descending") : "")
         }
-      }.font(.caption.weight(.medium)).foregroundStyle(.secondary).padding(.horizontal, 11)
-      if store.rows.isEmpty {
+      }.font(Panel.control).foregroundStyle(Color.detail).padding(.horizontal, 8)
+      Divider().padding(.bottom, 3)
+      if empty {
         Empty()
         Spacer()
       } else if list.isEmpty {
-        ContentUnavailableView.search(text: query)
+        NoMatches(query: $query, filter: $filter)
+        Spacer()
       } else {
         ScrollViewReader { proxy in
           ScrollView {
-            LazyVStack(spacing: 2) {
-              ForEach(list) { item in
+            LazyVStack(spacing: 1) {
+              ForEach(Array(list.enumerated()), id: \.element.id) { index, item in
                 Button {
                   choose(item, wide: wide)
                 } label: {
@@ -134,12 +111,16 @@ struct Desktop: View {
                         compact: !columns.contains(.rss))
                     }
                   }
-                  .foregroundStyle(selected == item.id ? Color.brand : Color.primary)
-                  .padding(.horizontal, 9)
+                  .foregroundStyle(Color.primary)
+                  .padding(.horizontal, 8)
                   .background(
-                    selected == item.id ? Color.brand.opacity(0.12) : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 9)
-                  ).contentShape(Rectangle())
+                    selected == item.id ? Color.brand.opacity(0.13)
+                      : index.isMultiple(of: 2) ? Color.clear : Color.primary.opacity(0.035),
+                    in: Panel.shape
+                  )
+                  .overlay(alignment: .leading) {
+                    if selected == item.id { SelectionMark() }
+                  }.contentShape(Rectangle())
                 }.buttonStyle(.plain).focusable(false)
                   .id(item.id).accessibilityAddTraits(selected == item.id ? .isSelected : [])
               }
@@ -154,7 +135,7 @@ struct Desktop: View {
               return .handled
             }
             .onKeyPress("h") {
-              store.display.hideProtected.toggle()
+              store.display.showProtected.toggle()
               return .handled
             }
             .onMoveCommand { dir in
@@ -181,8 +162,22 @@ struct Desktop: View {
           return .handled
         }
       }
-    }.padding(.horizontal, 14).padding(.top, 16).frame(
+    }.padding(.horizontal, 10).padding(.top, 10).frame(
       maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+  }
+
+  private func toolbar(count: Int? = nil, compact: Bool = false) -> some View {
+    HStack(spacing: compact ? 4 : 6) {
+      ListenerFilters(filter: $filter)
+      if let count {
+        Text("\(count) port\(count == 1 ? "" : "s")")
+          .monospacedDigit().font(Panel.caption).foregroundStyle(Color.detail).fixedSize()
+      }
+      Spacer(minLength: 0)
+      SortControls()
+      ProtectedVisibility(filter: $filter, compact: compact)
+      ViewOptionsMenu()
+    }
   }
 
   private func choose(_ item: ListenerItem, wide: Bool) {
@@ -200,30 +195,32 @@ struct Desktop: View {
     let t = row.target
     let full = store.display.fullProcess
     return HStack(spacing: 6) {
-      Text(":" + String(row.port)).monospaced().frame(
-        width: 64, alignment: child ? .center : .leading
-      )
-      .overlay(alignment: .leading) {
-        if child { Rectangle().fill(Color.brand.opacity(0.4)).frame(width: 2, height: 32) }
-      }
-      VStack(alignment: .leading, spacing: 4) {
-        Text(t.owner).fontWeight(.semibold)
+      Text(":" + String(row.port)).font(Panel.port)
+        .foregroundStyle(t.portStyle.ink).frame(
+          width: Column.port.size, alignment: child ? .center : .leading
+        )
+        .overlay(alignment: .leading) {
+          if child { Rectangle().fill(Color.brand.opacity(0.4)).frame(width: 2, height: 26) }
+        }
+      VStack(alignment: .leading, spacing: 1) {
+        Text(t.owner).font(Panel.heading).help(t.owner)
         HStack(spacing: 4) {
           if t.branch != nil { Image(systemName: "arrow.triangle.branch") }
-          Text(t.branch ?? "PID \(t.pid)")
-        }.font(.caption).opacity(0.75)
+          Text(t.branch ?? "PID \(t.pid)").help(t.branch ?? "PID \(t.pid)")
+        }.font(Panel.caption).foregroundStyle(Color.detail)
         if full && !columns.contains(.process) {
-          ProcessName(target: t, full: true).font(.callout)
+          ProcessName(target: t, full: true).font(Panel.caption)
         }
       }.frame(maxWidth: .infinity, alignment: .leading)
       if columns.contains(.process) {
-        ProcessName(target: t, full: full).frame(width: processWidth, alignment: .leading)
+        ProcessName(target: t, full: full).font(Panel.detail).frame(width: processWidth, alignment: .leading)
       }
       if columns.contains(.rss) {
-        Text(t.memory).monospacedDigit().frame(width: 78, alignment: .leading)
+        Text(t.memory).font(Panel.detail).monospacedDigit().frame(width: Column.rss.size, alignment: .trailing)
       }
-      TimelineView(.periodic(from: .now, by: 1)) { _ in Status(t: t, now: store.now) }
-        .frame(width: 100, alignment: .trailing)
-    }.lineLimit(1).padding(.vertical, 6).frame(minHeight: 52)
+      StopColumn(memory: t.memory, compact: !columns.contains(.rss)) {
+        Status(t: t)
+      }.frame(width: Column.stop.size, alignment: .trailing)
+    }.lineLimit(1).padding(.vertical, 4).frame(minHeight: Panel.row)
   }
 }

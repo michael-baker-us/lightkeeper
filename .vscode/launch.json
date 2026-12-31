@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:portside}/src/macos",
+            "name": "Debug Portside (src/macos)",
+            "target": "Portside",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug Portside (src/macos)"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:portside}/src/macos",
+            "name": "Release Portside (src/macos)",
+            "target": "Portside",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release Portside (src/macos)"
+        }
+    ]
+}

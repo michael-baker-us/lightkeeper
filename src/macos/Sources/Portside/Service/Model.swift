@@ -25,11 +25,15 @@ enum Mode: String, Codable, CaseIterable {
 struct Schedule: Decodable {
   var mode: Mode
   var deadline: Date?
+  func isDueSoon(_ now: Date) -> Bool {
+    guard let deadline else { return false }
+    return deadline.timeIntervalSince(now) <= 120
+  }
   func caption(_ now: Date) -> String {
     guard let deadline else { return "No limit" }
     let secs = Int(ceil(deadline.timeIntervalSince(now)))
     if secs <= 0 { return "Due" }
-    if secs <= 120 { return String(format: "%d:%02d left", secs / 60, secs % 60) }
+    if isDueSoon(now) { return String(format: "%d:%02d left", secs / 60, secs % 60) }
     if mode == .curfew { return deadline.formatted(date: .omitted, time: .shortened) }
     let minutes = (secs + 59) / 60
     return minutes % 60 == 0 ? "\(minutes/60)h left" : "\(minutes)m left"

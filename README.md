@@ -28,6 +28,18 @@ The dashboard and commands that change a schedule or stop a process start the se
 
 Open the native app with `open build/Portside.app` while the service is running. The menu and desktop share the same service. For development, `./build/portside daemon` runs a foreground service until Ctrl-C. The optional login service is described below.
 
+## Mac menu bar
+
+Click the Portside count in the menu bar to browse listeners. The Mac app starts with protected ports hidden. **All** shows **Scheduled** and **No limit** together. Select either status to narrow the list, or search by port, repo, process, PID or branch.
+
+The menu and desktop pair each status with an icon and color. Green means **No limit**, blue means **Lease**, violet means **Curfew**, and amber means **Protected**. In the final two minutes the badge turns red and shows a countdown. The menu bar icon changes to an exclamation mark on the next scan.
+
+Click the shield button (for example, **Show 10 protected**) to include protected ports in **All**. Your search stays in place. Choose **Protected** to see those ports alone, or click the shield again to hide them. Revealing a port leaves it read-only.
+
+In the menu or desktop, click the field name (initially **Port**) to choose **Port**, **Owner**, **Process**, **Memory** or **Stops**. Click **↑** or **↓** beside it to reverse the order. Changing the field keeps the direction. You can also click a desktop column heading to sort by that field or click the active heading to reverse it.
+
+Click **Group** to combine matching ports by repository, then expand a group to inspect individual listeners. The count above the search field shows matching ports before grouping. Search and status filters are local to each view. Sorting, grouping and the sliders menu settings are shared with the desktop.
+
 ## Switch between read-only and live
 
 Start with changes disabled, even when the service is running.
@@ -50,7 +62,7 @@ Press **h** in the dashboard to hide protected ports. Press **h** again to show 
 ./build/portside ls --hide-protected --json
 ```
 
-On Mac, choose **View Options → Hide Protected Ports** in the menu or desktop window, or press **h** with the desktop list focused. Both views share the setting. Protected ports are visible by default each time you launch. The filter applies before search and grouping, so counts and memory totals exclude hidden processes. It leaves schedules and protections unchanged.
+The CLI shows protected ports by default. The Mac app hides them by default and shares the shield setting between the menu and desktop window. You can also press **h** with the desktop list focused. The filter applies before search and grouping, so counts and memory totals exclude hidden processes. It leaves schedules and protections unchanged.
 
 ## Show full process names
 

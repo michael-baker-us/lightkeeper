@@ -1,11 +1,19 @@
 # Portside implementation status
 
-Local macOS build, December 30, 2026. Mac15,13, macOS 26.7.3 arm64, Xcode 26.6, Swift 6.3.3, Go 1.26.12 and Node 22.13.1. The local archive SHA-256 is `3ceb4316b2cb8e2ebb15aee57480d77bfb0ad30099ff405ef67a5e0b99e31151`.
+Local macOS build, December 30, 2026. Mac15,13, macOS 26.7.3 arm64, Xcode 26.6, Swift 6.3.3, Go 1.26.12 and Node 22.13.1. The local archive SHA-256 is `010b6117cd292a3669de0c308dc8f4d9da0a58708f5d37a0f91d98501da2f25c`.
 
 Run `build/portside --demo` directly. Go was absent from PATH, so the build used a checksum-verified temporary toolchain. In this workspace, while it exists, use `export PATH=/tmp/portside.nm0BVc/go/bin:$PATH` to rebuild. See [README](../README.md) for the live workflow.
 
 ## Checks passed
 
+- Eleven Swift tests passed with the socket subscription enabled, including independent sort field and direction changes. In a native test window the menu switched from Port descending to Memory descending across 11 live ports. The desktop reversed the order and retained selection. Light and dark captures under `build/evidence/sort/` include the compact toolbar.
+
+- Ten Swift tests passed with a read-only service subscription, including light and dark badge contrast and the two-minute countdown boundary. All five badge text and fill pairs exceed 4.5:1 in both appearances. See `build/evidence/colors/` for 36 renders. A live native test window showed Pocket Lab in green and ten protected listeners in amber. The countdown check used demo data.
+
+- The four-port menu preview measures 320 pt tall, down from 421 pt. Light and dark captures in `build/evidence/compact/` cover the menu, offline state, long process names, expanded schedules, the 940 × 530 desktop and smaller windows. All eight Swift tests passed with the live read-only subscription enabled. A native test window showed 11 live ports, hid 10 protected ports and let us cancel a Lease draft without changing the schedule.
+
+- The Mac app starts with protected ports hidden. A live test window hosting the menu and desktop showed one port by default, revealed ten protected ports and returned to one after hiding them. The desktop kept its selected port and shared visibility with the menu. All eight Swift tests passed with the socket test enabled. See light and dark examples under `build/evidence/visibility/`.
+- Eight Swift tests passed with `PORTSIDE_TEST_SOCKET=1 PORTSIDE_CAPTURE="$PWD/build/evidence/menu" make test-app` against the running service. The test window hosted the same menu panel with live data. Verified grouping, descending memory sort, No limit, Protected, combined search and disclosure of both ControlCenter ports. The release app reconnected. Direct status item interaction remains unverified. Light and dark captures are in `build/evidence/menu/`.
 - `./build/portside --hide-protected` started live from the checkout with the default service directory, switched to read-only and back, and exited cleanly. The service retired after 15 idle seconds. Automated checks cover concurrent starts, passive discovery, menu subscriptions, startup failure and lease enforcement with all clients closed.
 - Press **h** or start with `--hide-protected` to filter listeners before grouping. A live read-only check at 80 and 140 columns showed one visible development port and restored protected rows with **h**. Seven Swift tests passed with a test service in the build directory. Filtered desktop and menu captures are in `build/evidence/filter/`.
 - The CLI supports `--read-only` and **m** to toggle live controls. Tests cover offline startup, blocked actions, reconnecting with edits disabled and switching modes against a private service.

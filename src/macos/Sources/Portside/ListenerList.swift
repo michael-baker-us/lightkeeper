@@ -1,5 +1,26 @@
 import Foundation
 
+enum Filter: String, CaseIterable {
+  case all = "All"
+  case timed = "Scheduled"
+  case none = "No limit"
+  case protected = "Protected"
+  func allows(_ t: Target) -> Bool {
+    switch self {
+    case .all: return true
+    case .timed: return t.schedule.deadline != nil
+    case .none: return t.protectedReason == nil && t.schedule.mode == .none
+    case .protected: return t.protectedReason != nil
+    }
+  }
+
+  func matching(_ rows: [Listener], query: String) -> [Listener] {
+    let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    if self == .all && text.isEmpty { return rows }
+    return rows.filter { allows($0.target) && $0.matches(text) }
+  }
+}
+
 enum Column: String, CaseIterable {
   case port = "Port"
   case owner = "Owner"
@@ -9,10 +30,10 @@ enum Column: String, CaseIterable {
 
   var size: CGFloat? {
     switch self {
-    case .port: return 64
+    case .port: return 58
     case .owner: return nil
     case .process: return 103
-    case .rss: return 78
+    case .rss: return 76
     case .stop: return 100
     }
   }
@@ -116,13 +137,13 @@ struct ListenerItem: Identifiable {
 struct DisplayOptions {
   var grouped = false
   var fullProcess = false
-  var hideProtected = false
+  var showProtected = false
   var column = Column.port
   var ascending = true
 
-  mutating func sort(by value: Column) {
-    ascending = value == column ? !ascending : value != .rss
-    column = value
+  mutating func selectHeader(_ value: Column) {
+    if value == column { ascending.toggle() }
+    else { column = value }
   }
 
   func items(_ rows: [Listener], expanded: Set<String>) -> [ListenerItem] {

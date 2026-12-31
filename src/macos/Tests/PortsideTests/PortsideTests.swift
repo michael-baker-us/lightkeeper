@@ -36,9 +36,11 @@ final class PortsideTests: XCTestCase {
     XCTAssertEqual(group.memory, "438 MiB")
     XCTAssertEqual(group.timed, 1)
     XCTAssertEqual(group.next?.caption(s.capturedAt), "18m left")
-    options.sort(by: .rss)
+    options.column = .rss
+    options.ascending = false
     XCTAssertEqual(options.items(s.rows, expanded: []).first?.id, group.id)
-    options.sort(by: .stop)
+    options.column = .stop
+    options.ascending = true
     let expanded = options.items(s.rows, expanded: [group.id])
     XCTAssertEqual(expanded.first?.id, group.id)
     XCTAssertEqual(
@@ -50,14 +52,62 @@ final class PortsideTests: XCTestCase {
       options.items(s.rows.filter { $0.matches("worker") }, expanded: []).first?.processes, 1)
   }
 
+  func testSortFieldAndDirectionAreIndependent() throws {
+    let rows = try Snapshot.example().rows
+    var display = DisplayOptions()
+    display.selectHeader(.rss)
+    XCTAssertTrue(display.ascending)
+    XCTAssertEqual(display.items(rows, expanded: []).first?.listener?.port, 7000)
+    display.selectHeader(.rss)
+    XCTAssertFalse(display.ascending)
+    XCTAssertEqual(display.column, .rss)
+    XCTAssertEqual(display.items(rows, expanded: []).first?.listener?.port, 5174)
+    display.selectHeader(.port)
+    XCTAssertFalse(display.ascending)
+    XCTAssertEqual(display.items(rows, expanded: []).first?.listener?.port, 8080)
+    for column in Column.allCases {
+      display.column = column
+      let descending = display.items(rows, expanded: []).map(\.id)
+      display.ascending.toggle()
+      XCTAssertEqual(display.column, column)
+      XCTAssertEqual(display.items(rows, expanded: []).map(\.id), descending.reversed())
+      display.ascending = false
+    }
+  }
+
+  func testMenuFiltersBeforeGroupingAndSorting() throws {
+    let rows = try multiPortSnapshot().rows
+    let options = DisplayOptions(grouped: true, column: .port, ascending: false)
+    let scheduled = Filter.timed.matching(rows, query: " SNOW ")
+    let single = options.items(scheduled, expanded: [])
+    XCTAssertEqual(single.count, 1)
+    XCTAssertEqual(single.first?.listener?.port, 5173)
+    let workers = Filter.none.matching(rows, query: "worker")
+    let header = try XCTUnwrap(options.items(workers, expanded: []).first)
+    XCTAssertEqual(header.ports, [4100, 4101])
+    XCTAssertEqual(header.memory, "96 MiB")
+    let expanded = options.items(workers, expanded: [header.id])
+    XCTAssertEqual(expanded.compactMap { $0.listener?.port }, [4101, 4100])
+    XCTAssertEqual(Filter.protected.matching(rows, query: "").map(\.port), [5432, 7000])
+    XCTAssertTrue(Filter.protected.matching(rows, query: "5173").isEmpty)
+    XCTAssertEqual(Filter.all.matching(rows, query: "8442").count, 2)
+    XCTAssertEqual(Filter.all.matching(rows, query: "").count, rows.count)
+  }
+
   @MainActor func testHideProtected() throws {
     var snapshot = try Snapshot.example()
     let store = Store(preview: snapshot)
-    XCTAssertEqual(store.portCount, 6)
-    store.display.hideProtected = true
+    XCTAssertFalse(store.display.showProtected)
+    XCTAssertEqual(store.protectedPortCount, 2)
     XCTAssertEqual(store.portCount, 4)
     XCTAssertEqual(store.rows.map(\.port), [3000, 5173, 5174, 8080])
+    XCTAssertEqual(Filter.timed.matching(store.rows, query: "").count, 3)
+    XCTAssertEqual(Filter.none.matching(store.rows, query: "").count, 1)
     XCTAssertEqual(store.snapshot?.count, 6)
+    store.display.showProtected = true
+    XCTAssertEqual(store.portCount, 6)
+    XCTAssertEqual(Filter.protected.matching(store.rows, query: "").count, 2)
+    store.display.showProtected = false
     store.display.grouped = true
     store.snapshot = try multiPortSnapshot()
     let items = store.display.items(store.rows, expanded: [])
@@ -68,7 +118,8 @@ final class PortsideTests: XCTestCase {
     store.snapshot = snapshot
     XCTAssertTrue(store.rows.isEmpty)
     XCTAssertEqual(store.portCount, 0)
-    store.display.hideProtected = false
+    XCTAssertEqual(store.protectedPortCount, 2)
+    store.display.showProtected = true
     XCTAssertEqual(store.rows.map(\.port), [5432, 7000])
   }
 
@@ -92,6 +143,38 @@ final class PortsideTests: XCTestCase {
     XCTAssertEqual(s.targets.reduce(0) { $0 + ($1.rssBytes ?? 0) }, 1460 << 20)
     XCTAssertFalse(Filter.none.allows(s.targets[3]))
   }
+  func testCountdownWarning() throws {
+    let now = Date()
+    for mode in [Mode.lease, .curfew] {
+      let schedule = Schedule(mode: mode, deadline: now.addingTimeInterval(120))
+      XCTAssertFalse(schedule.isDueSoon(now.addingTimeInterval(-1)))
+      XCTAssertTrue(schedule.isDueSoon(now))
+      XCTAssertEqual(schedule.caption(now), "2:00 left")
+      XCTAssertTrue(schedule.isDueSoon(now.addingTimeInterval(120)))
+      XCTAssertEqual(schedule.caption(now.addingTimeInterval(120)), "Due")
+    }
+    XCTAssertFalse(Schedule(mode: .none).isDueSoon(now))
+  }
+
+  @MainActor func testBadgeContrast() {
+    for scheme in [ColorScheme.light, .dark] {
+      var environment = EnvironmentValues()
+      environment.colorScheme = scheme
+      func luminance(_ color: Color) -> Float {
+        let rgb = color.resolve(in: environment)
+        return 0.2126 * rgb.linearRed + 0.7152 * rgb.linearGreen + 0.0722 * rgb.linearBlue
+      }
+      for style in [PortStyle.unlimited, .lease, .curfew, .protected, .danger] {
+        let ink = luminance(style.ink)
+        let fill = luminance(style.fill)
+        let ratio = (max(ink, fill) + 0.05) / (min(ink, fill) + 0.05)
+        XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(scheme) \(style)")
+        if scheme == .light { XCTAssertLessThan(ink, fill) }
+        else { XCTAssertGreaterThan(ink, fill) }
+      }
+    }
+  }
+
   func testTime() throws {
     let z = TimeZone(identifier: "America/New_York")!
     let d = try Date("2026-11-01T05:31:00Z", strategy: .iso8601)
@@ -129,11 +212,11 @@ final class PortsideTests: XCTestCase {
     _ = NSApplication.shared
     for dark in [false, true] {
       let store = Store(preview: s)
-      func render<V: View>(_ view: V, _ name: String, _ width: CGFloat, _ height: CGFloat) throws {
+      func render<V: View>(_ view: V, _ name: String, _ width: CGFloat, _ height: CGFloat? = nil) throws {
         let host = NSHostingView(
           rootView: view.environmentObject(store).environment(\.colorScheme, dark ? .dark : .light)
             .frame(width: width, height: height).background(Color(nsColor: .windowBackgroundColor)))
-        host.frame = CGRect(x: 0, y: 0, width: width, height: height)
+        host.frame = CGRect(x: 0, y: 0, width: width, height: height ?? host.fittingSize.height)
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let win = NSWindow(
           contentRect: host.bounds, styleMask: .borderless, backing: .buffered, defer: false)
@@ -141,6 +224,15 @@ final class PortsideTests: XCTestCase {
         win.appearance = host.appearance
         win.displayIfNeeded()
         host.layoutSubtreeIfNeeded()
+        // The scroll view measures its children during the first layout pass.
+        if height == nil {
+          win.setContentSize(host.fittingSize)
+          host.layoutSubtreeIfNeeded()
+          XCTAssertEqual(host.bounds.width, width, accuracy: 1, name)
+          if name == "menu-default" {
+            XCTAssertLessThanOrEqual(host.bounds.height, 335)
+          }
+        }
         let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: rep)
         if let folder = ProcessInfo.processInfo.environment["PORTSIDE_CAPTURE"] {
@@ -148,17 +240,42 @@ final class PortsideTests: XCTestCase {
             to: URL(fileURLWithPath: folder + "/\(name)-\(dark ? "dark":"light").png"))
         }
       }
-      try render(MenuPanel(expanded: s.rows[1].id), "menu", 394, 650)
-      try render(Desktop(selected: s.rows[1].id), "desktop", 1000, 610)
+      try render(MenuPanel(expanded: s.rows[1].id), "menu", 394)
+      try render(Desktop(selected: s.rows[1].id), "desktop", 940, 530)
+      try render(Desktop(selected: s.rows.last?.id), "desktop-small", 810, 420)
+      try render(MenuPanel(expanded: s.rows[2].id), "menu-curfew", 394)
+      try render(MenuPanel(), "menu-default", 394)
+      store.display.showProtected = true
+      try render(MenuPanel(), "menu-revealed", 394)
+      try render(Desktop(selected: s.rows[3].id), "desktop-protected", 940, 530)
+      store.connected = false
+      try render(MenuPanel(), "menu-offline", 394)
+      store.connected = true
+      try render(Desktop(selected: s.rows[1].id), "narrow-revealed", 490, 610)
+      let deadline = try XCTUnwrap(s.rows[1].target.schedule.deadline)
+      store.snapshot = Snapshot(
+        schema: s.schema, source: s.source, sequence: s.sequence,
+        capturedAt: deadline.addingTimeInterval(-89), partial: false, targets: s.targets,
+        notice: nil)
+      try render(MenuPanel(), "menu-warning", 394)
       store.snapshot = stack
-      store.display = DisplayOptions(grouped: true, fullProcess: true)
+      store.display = DisplayOptions(grouped: true, fullProcess: true, showProtected: true)
       let key = s.rows[1].groupID
-      try render(MenuPanel(openGroups: [key]), "menu-full", 394, 638)
+      try render(MenuPanel(openGroups: [key]), "menu-full", 394)
       try render(Desktop(selected: key, openGroups: [key]), "desktop-full", 1000, 650)
       try render(Desktop(selected: key, openGroups: [key]), "narrow-full", 490, 610)
-      store.display.hideProtected = true
-      try render(MenuPanel(), "menu-filtered", 394, 380)
+      store.display.column = .rss
+      store.display.ascending = false
+      try render(MenuPanel(filter: .none, query: "worker"), "menu-search", 394)
+      try render(Desktop(selected: key), "desktop-sort", 810, 420)
+      try render(MenuPanel(filter: .protected, query: "worker"), "menu-empty", 394)
+      store.display.showProtected = false
+      try render(MenuPanel(), "menu-filtered", 394)
       try render(Desktop(selected: key), "desktop-filtered", 490, 440)
+      var onlyProtected = s
+      onlyProtected.targets.removeAll { $0.protectedReason == nil }
+      store.snapshot = onlyProtected
+      try render(MenuPanel(), "menu-only-protected", 394)
     }
   }
 }
