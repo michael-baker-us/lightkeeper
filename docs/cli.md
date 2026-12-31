@@ -14,6 +14,8 @@ The dashboard starts in **LIVE** mode and starts the [local service](service.md)
 
 Run `./build/lightkeeper --demo` to explore simulated processes. Changes disappear when you quit.
 
+![The terminal demo shows six listening ports, a timeline of scheduled stops and the memory history for Snowshift on port 5173.](images/terminal.png)
+
 1. Type `/snow`, press Return, then Return again to see both addresses for Snowshift.
 2. Press Esc, type `l45m` and press Return to set a 45-minute lease.
 3. Type `c18:00`, check the local day and offset, then press Return to set a curfew. The demo clock starts at 16:00 in New York.

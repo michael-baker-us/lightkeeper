@@ -1,15 +1,16 @@
 import SwiftUI
 
 // The menu bar tints template images for its background and selection state.
-// Cache the three vector drawings so new scans only change which one we use.
+// Cache the vector drawings so new scans only change which one we use.
 enum LightkeeperMark {
+  static let unlit = draw(lit: false)
   static let beacon = draw()
   static let dueSoon = draw(badge: .dot)
   static let unavailable = draw(badge: .warning)
 
   private enum Badge { case dot, warning }
 
-  private static func draw(badge: Badge? = nil) -> NSImage {
+  private static func draw(lit: Bool = true, badge: Badge? = nil) -> NSImage {
     let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
       guard let context = NSGraphicsContext.current?.cgContext else { return false }
       context.setStrokeColor(CGColor(gray: 0, alpha: 1))
@@ -39,6 +40,7 @@ enum LightkeeperMark {
       context.addLine(to: CGPoint(x: 14, y: 10.1))
       context.strokePath()
       context.restoreGState()
+      if !lit { return true }
       fill([CGPoint(x: 0.5, y: 3.8), CGPoint(x: 4.5, y: 5.2),
         CGPoint(x: 4.5, y: 6.3), CGPoint(x: 0.5, y: 7.7)])
       if badge == nil {
@@ -71,11 +73,37 @@ struct MenuBarLabel: View {
   var body: some View {
     HStack(spacing: 3) {
       Image(nsImage: image).renderingMode(.template)
-      Text(count.map(String.init) ?? "–").monospacedDigit()
+      if count != 0 {
+        Text(count.map(String.init) ?? "–").monospacedDigit()
+      }
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(count.map { "Lightkeeper, \($0) visible port" + ($0 == 1 ? "" : "s") }
-      ?? "Lightkeeper, port count unavailable")
+    .accessibilityLabel(accessibilityText)
     .accessibilityValue(warning)
+  }
+
+  private var accessibilityText: String {
+    guard let count else { return "Lightkeeper, port count unavailable" }
+    if count == 0 { return "Lightkeeper, no unprotected ports" }
+    return "Lightkeeper, \(count) visible port" + (count == 1 ? "" : "s")
+  }
+}
+
+extension MenuBarLabel {
+  init(store: Store) {
+    guard store.connected, let scan = store.snapshot, !scan.partial else {
+      let count = store.portCount
+      self.init(image: LightkeeperMark.unavailable, count: count == 0 ? nil : count,
+        warning: store.connected ? "Partial scan" : "Offline")
+      return
+    }
+    // Revealing protected ports in the list should not light an idle beacon.
+    guard scan.targets.contains(where: { $0.protectedReason == nil && !$0.endpoints.isEmpty }) else {
+      self.init(image: LightkeeperMark.unlit, count: 0, warning: "")
+      return
+    }
+    let due = scan.targets.contains { $0.schedule.isDueSoon(scan.capturedAt) }
+    self.init(image: due ? LightkeeperMark.dueSoon : LightkeeperMark.beacon,
+      count: store.portCount, warning: due ? "Stop due soon" : "")
   }
 }

@@ -4,7 +4,7 @@
 
 ## Mac menu bar
 
-Click the lighthouse beside the port count to open Lightkeeper. Choose **Ports** to see listeners. In that tab, **All** shows **Scheduled** and **No limit** together. Click the magnifying glass or press **⌘F** to find a port, repo, process, PID or branch. Press **Escape** to clear and close search.
+Click the lighthouse to open Lightkeeper. When no unprotected ports are listening, the beams and count disappear, even if you reveal protected ports. Choose **Ports** to see listeners. In that tab, **All** shows **Scheduled** and **No limit** together. Click the magnifying glass or press **⌘F** to find a port, repo, process, PID or branch. Press **Escape** to clear and close search.
 
 - **Inspect a port.** Click a row to see the PID, every port owned by the process and any scheduled stop. Choose **Inspect port** to open that listener in the desktop window. **Open Lightkeeper** opens the window without requesting a particular port.
 - **Use quick actions.** Right-click a listener in the menu or desktop list to copy its URL or address, open a recognized local web server in your browser or reveal its project directory in Finder. Expand groups to choose a specific port. The desktop inspector offers the same actions.
@@ -26,6 +26,8 @@ Web actions use a loopback HTTP URL for a recognized web process with a supporte
 ## Group ports by project
 
 Ports in the same Git worktree share a row. Outside Git, only ports on the same process are grouped. Search filters listeners before grouping. A single match stays directly selectable. Each group shows the distinct ports, memory counted once per process and the earliest scheduled stop. A trailing `+` on memory means some measurements are unavailable.
+
+![Ports grouped by project. Snowshift has three ports across two processes, with the next stop in 18 minutes.](images/ports-grouped.png)
 
 Group headers are read-only. Select a port to schedule or stop its process. The action affects every port on that process, including any hidden by a filter.
 

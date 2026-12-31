@@ -2,21 +2,12 @@ import SwiftUI
 
 @main struct LightkeeperApp: App {
   @StateObject private var store = Store()
-  private var menuIndicator: (image: NSImage, warning: String) {
-    guard store.connected, let scan = store.snapshot, !scan.partial else {
-      return (LightkeeperMark.unavailable, store.connected ? "Partial scan" : "Offline")
-    }
-    // Use the service scan for the closed menu so no UI timer runs in the background.
-    return scan.targets.contains { $0.schedule.isDueSoon(scan.capturedAt) }
-      ? (LightkeeperMark.dueSoon, "Stop due soon") : (LightkeeperMark.beacon, "")
-  }
 
   var body: some Scene {
     MenuBarExtra {
       MenuPanel().environmentObject(store)
     } label: {
-      let indicator = menuIndicator
-      MenuBarLabel(image: indicator.image, count: store.portCount, warning: indicator.warning)
+      MenuBarLabel(store: store)
     }.menuBarExtraStyle(.window)
     Window("Lightkeeper", id: "desktop") {
       Desktop().environmentObject(store).frame(minWidth: 490, minHeight: 420)

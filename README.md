@@ -1,6 +1,11 @@
-# Lightkeeper
+# <img src="docs/images/lightkeeper.png" width="32" height="32" alt=""> Lightkeeper
 
 Lightkeeper is a macOS menu bar app and CLI for local development. Review Git changes across projects, find which process owns a port, and schedule a server to stop.
+
+<p align="center">
+  <img src="docs/images/menu-projects.png" width="380" alt="Projects in light mode with five local repositories, their branches and Git changes.">
+  <img src="docs/images/menu-ports.png" width="380" alt="Ports in dark mode with Snowshift expanded on port 5173 and 18 minutes left on its lease.">
+</p>
 
 ## Quick start
 

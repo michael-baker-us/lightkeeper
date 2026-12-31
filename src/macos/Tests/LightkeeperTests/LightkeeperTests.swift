@@ -499,13 +499,37 @@ final class LightkeeperTests: XCTestCase {
   }
   @MainActor func testMenuBarMark() throws {
     _ = NSApplication.shared
-    let images = [LightkeeperMark.beacon, LightkeeperMark.dueSoon, LightkeeperMark.unavailable]
+    let images = [LightkeeperMark.unlit, LightkeeperMark.beacon, LightkeeperMark.dueSoon, LightkeeperMark.unavailable]
     for image in images {
       XCTAssertTrue(image.isTemplate)
       XCTAssertEqual(image.size, NSSize(width: 18, height: 18))
     }
     let drawings = try images.map { try XCTUnwrap($0.tiffRepresentation) }
-    XCTAssertEqual(Set(drawings).count, 3)
+    XCTAssertEqual(Set(drawings).count, images.count)
+  }
+
+  @MainActor func testUnlitMenuBar() throws {
+    _ = NSApplication.shared
+    let snapshot = try Snapshot.example()
+    let store = Store(preview: snapshot)
+    let active = MenuBarLabel(store: store)
+    XCTAssertEqual(active.count, 4)
+    XCTAssertTrue(active.image === LightkeeperMark.beacon)
+
+    store.snapshot?.targets.removeAll { $0.protectedReason == nil }
+    for reveal in [false, true] {
+      store.display.showProtected = reveal
+      let idle = MenuBarLabel(store: store)
+      XCTAssertTrue(idle.image === LightkeeperMark.unlit)
+      XCTAssertEqual(NSHostingView(rootView: idle).fittingSize.width, idle.image.size.width)
+    }
+    store.snapshot?.targets.removeAll()
+    XCTAssertTrue(MenuBarLabel(store: store).image === LightkeeperMark.unlit)
+    store.connected = false
+    XCTAssertTrue(MenuBarLabel(store: store).image === LightkeeperMark.unavailable)
+    store.connected = true
+    store.snapshot = snapshot
+    XCTAssertTrue(MenuBarLabel(store: store).image === LightkeeperMark.beacon)
   }
 
   @MainActor func testPanelSizing() throws {
@@ -612,6 +636,7 @@ final class LightkeeperTests: XCTestCase {
         }
       }
       try render(HStack(spacing: 24) {
+        MenuBarLabel(image: LightkeeperMark.unlit, count: 0, warning: "")
         MenuBarLabel(image: LightkeeperMark.beacon, count: 1, warning: "")
         MenuBarLabel(image: LightkeeperMark.beacon, count: 11, warning: "")
         MenuBarLabel(image: LightkeeperMark.dueSoon, count: 11, warning: "Stop due soon")

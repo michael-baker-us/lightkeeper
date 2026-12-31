@@ -17,6 +17,8 @@ Open **Projects → View** in the menu bar or desktop window. **Sort by** offers
 
 Select a project in the desktop window to see its Git status and running ports side by side with the list. The menu bar and narrow windows expand details inline. Each row shows the age of the latest commit on the checked-out branch. For recent commits first, choose **View → Sort by → Last activity** and the down arrow.
 
+![Projects grouped by Git status. Snowshift is two commits ahead with two modified files, one untracked file and a server on port 5173.](images/projects-git.png)
+
 - **↑** counts commits ahead of the local upstream ref. **↓** counts commits behind. Both together indicate diverging branches. A dashed circle means there is no upstream. Click the branch name in the inspector to copy it.
 - Open **Changed files** for the file list and additions and deletions. Totals cover net tracked text edits against HEAD. Binary files, unresolved conflicts and untracked content are excluded from line totals. Before the first commit only staged lines count. The summary and expanded list count individual files, including untracked files inside new folders. The bar includes staged and unstaged edits to the same file in both categories.
 - **M** means modified, **A** added, **D** deleted, **R** renamed, **?** untracked and **!** conflicted. Two letters indicate both index and working tree changes. Click an available file to open it in VS Code.
