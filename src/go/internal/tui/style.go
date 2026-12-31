@@ -51,7 +51,7 @@ func (p palette) style(text, color, back string, bold bool) string {
 	return s.Render(text)
 }
 
-var ascii = strings.NewReplacer("╭", "+", "╮", "+", "╰", "+", "╯", "+", "│", "|", "─", "-", "━", "=", "●", "o", "┄", ".", "∞", "~", "◇", "#", "›", ">", "◐", "@", "…", ".", "·", ".", "—", "-", "–", "-", "↑", "^", "↓", "v", "▏", "|", "→", ">", "−", "-")
+var ascii = strings.NewReplacer("╭", "+", "╮", "+", "╰", "+", "╯", "+", "│", "|", "─", "-", "━", "=", "●", "o", "┄", ".", "∞", "~", "◇", "#", "›", ">", "◐", "@", "…", ".", "·", ".", "—", "-", "–", "-", "↑", "^", "↓", "v", "▏", "|", "→", ">", "←", "<", "−", "-")
 
 func width(s string) int { return lipgloss.Width(s) }
 func pad(s string, n int) string {

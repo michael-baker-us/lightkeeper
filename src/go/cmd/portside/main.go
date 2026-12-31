@@ -29,20 +29,34 @@ func problem(e *model.Fault) int {
 	return fail(code, e.Message)
 }
 
-const usage = "portside [--demo] [ls [--json] | inspect PORT [--target ID]]\nportside {lease PORT 45m | at PORT HH:MM | release PORT | stop PORT} [--target ID --yes]\nportside daemon"
+const usage = `portside [--demo | --demo=stack] [--group] [--full-process]
+portside ls [--group | --json]
+portside inspect PORT [--target ID] [--json]
+portside {lease PORT 45m | at PORT HH:MM | release PORT | stop PORT} [--target ID --yes]
+portside daemon
+
+  --full-process  Show full process names. Press p to toggle.
+  --group         Group by Git worktree or process. Press g in the dashboard to toggle.
+  --demo=stack    Try a project with ten simulated ports.`
 
 func run(args []string) int {
 	interactive := term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd()) && os.Getenv("TERM") != "dumb"
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var sim *demo.Demo
-	var yes, jsonMode bool
+	var yes, jsonMode, grouped, fullProcess bool
 	var id string
 	var rest []string
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--yes":
 			yes = true
+		case "--full-process":
+			fullProcess = true
+		case "--group":
+			grouped = true
+		case "--demo=stack":
+			sim = demo.Stack()
 		case "--demo":
 			sim = demo.New()
 		case "--json":
@@ -60,6 +74,12 @@ func run(args []string) int {
 			rest = append(rest, args[i])
 		}
 	}
+	if fullProcess && (jsonMode || len(rest) > 0 && rest[0] != "ls") {
+		return fail(2, "--full-process is available for the dashboard and plain ls only")
+	}
+	if grouped && (jsonMode || len(rest) > 0 && rest[0] != "ls") {
+		return fail(2, "--group is available for the dashboard and plain ls only")
+	}
 	if len(rest) > 0 && sim == nil && !jsonMode {
 		switch rest[0] {
 		case "daemon":
@@ -74,7 +94,7 @@ func run(args []string) int {
 		return fail(2, usage)
 	}
 	if len(rest) == 0 && interactive && !jsonMode && id == "" {
-		if err := tui.Run(ctx, sim, read, write); err != nil {
+		if err := tui.Run(ctx, sim, read, write, grouped, fullProcess); err != nil {
 			return fail(1, err.Error())
 		}
 		return 0
@@ -134,10 +154,31 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, s.Notice)
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 1, 3, ' ', 0)
-	fmt.Fprintln(w, "PORT\tOWNER\tPROCESS\tPID\tBRANCH\tRSS\tSTOP")
-	for _, row := range tui.Rows(s, "", 0) {
-		t := row.Target
-		fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%s\t%s\t%s\n", row.Port, t.Owner, t.Executable, t.PID, model.Value(t.Branch), t.Memory(), t.Label(now))
+	if grouped {
+		fmt.Fprintln(w, "PROJECT\tPORTS\tPROCS\tRSS\tTIMED\tPROTECTED\tNEXT IN\tWORKTREE")
+		for _, row := range tui.GroupedRows(s, "", 0) {
+			ports, procs, timed, protected := strconv.Itoa(row.Port), 1, 0, 0
+			if row.Schedule.Deadline != nil {
+				timed++
+			}
+			if row.Protected != nil {
+				protected++
+			}
+			if g := row.Group; g != nil {
+				ports, procs, timed, protected = g.PortList(), g.Processes, g.Timed, g.Protected
+			}
+			next := "—"
+			if d := row.Schedule.Deadline; d != nil {
+				next = model.Left(d.Sub(now))
+			}
+			fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%d\t%d\t%s\t%s\n", row.Owner, ports, procs, row.Memory(), timed, protected, next, model.Value(row.Root))
+		}
+	} else {
+		fmt.Fprintln(w, "PORT\tOWNER\tPROCESS\tPID\tBRANCH\tRSS\tSTOP")
+		for _, row := range tui.Rows(s, "", 0) {
+			t := row.Target
+			fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%s\t%s\t%s\n", row.Port, t.Owner, t.Executable, t.PID, model.Value(t.Branch), t.Memory(), t.Label(now))
+		}
 	}
 	if err := w.Flush(); err != nil {
 		return fail(1, err.Error())

@@ -30,6 +30,35 @@ build/portside
 
 Click the menu bar count, expand a row, or choose **Open Portside**. The desktop and menu share the same connection. Closing client windows leaves the service running. Ctrl-C in the daemon terminal stops enforcement. An offline service cannot enforce a deadline. On restart, overdue schedules are rechecked before use.
 
+## Show full process names
+
+Press **p** in the terminal dashboard to switch between compact and full executable names. The process column widens when space allows. Longer names wrap below the listener, with the PID in the process column. The plain `ls` output already includes full process names.
+
+```sh
+build/portside --full-process
+build/portside --demo=stack --group --full-process
+```
+
+In the demo, press Return on Snowshift, then **p** to compare both layouts. Display options affect only the current session and never expose extra command arguments.
+
+In the macOS window or menu bar popover, click the sliders icon beside the count to open **View Options**. **Show Full Process Names**, **Group by Repository** and sorting are shared between both views. Hover over a compact process name for a tooltip. With the desktop list focused, **p** and **g** also toggle names and grouping.
+
+## Group ports by project
+
+Press **g** in the terminal dashboard to switch between individual listeners and groups. To start grouped, try one of these commands.
+
+```sh
+build/portside --demo=stack --group
+build/portside --group
+build/portside ls --group
+```
+
+The first command simulates ten Snowshift ports across three processes. Press **Return** to expand Snowshift, **↓** to select a listener and **←** to collapse the group. The second command opens your live dashboard. The third prints a grouped list. The default view stays flat and `ls --json` keeps its per-process format.
+
+Ports in the same Git worktree share a row. Outside Git, only ports on the same process are grouped. Search filters listeners before grouping. A single match stays directly selectable. Each group shows the distinct ports, memory counted once per process and the earliest scheduled stop. A trailing `+` on memory means some measurements are unavailable.
+
+Group headers are read-only. Select a port to schedule or stop its process. The action affects every port on that process, including any hidden by a filter.
+
 ## Keyboard
 
 | Keys | Action |
@@ -37,7 +66,10 @@ Click the menu bar count, expand a row, or choose **Open Portside**. The desktop
 | ↑ ↓ or j k | Select a listener |
 | / | Filter by port, project, PID, command or branch |
 | s | Sort by port, memory or expiry |
-| Return | Expand details or confirm an edit |
+| p | Toggle full process names |
+| g | Toggle grouping by Git worktree |
+| → / ← | Expand or collapse a group |
+| Return | Toggle a group, expand details or confirm an edit |
 | l / c / r | Lease, Curfew or release to No limit |
 | x | Review a graceful stop. Only y confirms |
 | Space | Freeze only the memory chart |

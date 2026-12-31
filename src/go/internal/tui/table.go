@@ -8,26 +8,41 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"portside/internal/model"
 )
 
 type Row struct {
 	model.Target
-	Port int
+	Port  int
+	Group *Group
+	child bool
 }
 
-func (r Row) key() string { return fmt.Sprintf("%s/%d", r.ID, r.Port) }
+func (r Row) key() string {
+	if r.Group != nil {
+		return r.groupKey()
+	}
+	return fmt.Sprintf("%s/%d", r.ID, r.Port)
+}
+
 func Rows(s model.Snapshot, query string, order int) []Row {
 	var rows []Row
 	q := strings.TrimPrefix(strings.ToLower(query), ":")
 	for _, t := range s.Targets {
 		for _, p := range t.Ports() {
-			if q != "" && !strings.Contains(strings.ToLower(fmt.Sprint(p, " ", t.PID, " ", t.Owner, " ", t.Executable, " ", t.Exec(), " ", model.Value(t.Branch))), q) {
+			if q != "" && !strings.Contains(strings.ToLower(fmt.Sprint(p, " ", t.PID, " ", t.Owner, " ", model.Value(t.Root), " ", t.Executable, " ", t.Exec(), " ", model.Value(t.Branch))), q) {
 				continue
 			}
-			rows = append(rows, Row{t, p})
+			rows = append(rows, Row{Target: t, Port: p})
 		}
 	}
+	sortRows(rows, order)
+	return rows
+}
+
+func sortRows(rows []Row, order int) {
 	slices.SortFunc(rows, func(a, b Row) int {
 		if order == 1 {
 			if a.RSS == nil && b.RSS != nil {
@@ -51,9 +66,11 @@ func Rows(s model.Snapshot, query string, order int) []Row {
 				return x.Compare(*y)
 			}
 		}
-		return cmp.Or(cmp.Compare(a.Port, b.Port), cmp.Compare(a.ID, b.ID))
+		if a.Port != b.Port {
+			return cmp.Compare(a.Port, b.Port)
+		}
+		return cmp.Compare(a.key(), b.key())
 	})
-	return rows
 }
 
 func axis(n int) string {
@@ -98,7 +115,57 @@ func (m *state) track(t Row, n int, back string) string {
 	return s.String() + draw(mark, tone(t)) + draw(strings.Repeat("┄", n-1-end), line)
 }
 
-func (m *state) table(n int) []string {
+// Long executables get a continuation line below the listener, including
+// when the terminal is too narrow for a process column.
+func (m *state) processLines(r Row, proc int) []string {
+	if !m.fullProcess || r.Group != nil || r.Executable == "" || width(r.Executable) < proc {
+		return nil
+	}
+	return strings.Split(ansi.Hardwrap(r.Executable, m.w-8, true), "\n")
+}
+
+func (m *state) processHeight(r Row, proc int) int {
+	return 1 + len(m.processLines(r, proc))
+}
+
+// Count screen lines, keeping the selected listener and its name together.
+func (m *state) visibleRows(n, proc int) (int, int) {
+	if !m.fullProcess || len(m.rows) == 0 {
+		start := min(max(0, m.idx-n/2), max(0, len(m.rows)-n))
+		return start, min(start+n, len(m.rows))
+	}
+	start, end := m.idx, m.idx+1
+	left := n - m.processHeight(m.sel(), proc)
+	for start > 0 && left > n/2 {
+		h := m.processHeight(m.rows[start-1], proc)
+		if h > left {
+			break
+		}
+		left -= h
+		start--
+	}
+	for end < len(m.rows) && left > 0 {
+		h := m.processHeight(m.rows[end], proc)
+		if h > left {
+			break
+		}
+		left -= h
+		end++
+	}
+	for start > 0 && left > 0 {
+		h := m.processHeight(m.rows[start-1], proc)
+		if h > left {
+			break
+		}
+		left -= h
+		start--
+	}
+	return start, end
+}
+
+type tableColumns struct{ process, memory, owner, timeline int }
+
+func (m *state) columns() tableColumns {
 	w := m.w
 	proc, ram, name := 0, 0, 12
 	if w >= 61 {
@@ -119,17 +186,41 @@ func (m *state) table(n int) []string {
 		name -= 8 - track
 		track = 8
 	}
+	if m.fullProcess {
+		// Borrow room from the timeline while keeping its scale legible.
+		limit := proc + track - 12
+		if limit >= 9 {
+			next := max(9, proc)
+			for _, r := range m.rows {
+				// Names that need another line shouldn't shrink the timeline.
+				if need := width(r.Executable) + 1; need <= limit {
+					next = max(next, need)
+				}
+			}
+			track -= next - proc
+			proc = next
+		}
+	}
+	return tableColumns{proc, ram, name, track}
+}
+
+func (m *state) table(n int, cols tableColumns) []string {
+	proc, ram, name, track := cols.process, cols.memory, cols.owner, cols.timeline
+	w := m.w
 	order := []string{"port", "memory", "expiry"}[m.order]
 	title := "Listeners"
+	if m.grouped {
+		title = "Grouped by repo"
+	}
 	if m.query != "" {
 		title += " / " + m.query
 	}
-	start := min(max(0, m.idx-n/2), max(0, len(m.rows)-n))
-	if len(m.rows) > n {
-		order = fmt.Sprintf("%d–%d/%d · %s", start+1, start+n, len(m.rows), order)
+	start, end := m.visibleRows(n, proc)
+	if end-start < len(m.rows) {
+		order = fmt.Sprintf("%d–%d/%d · %s", start+1, end, len(m.rows), order)
 	}
 	lines := []string{m.top(title, "sort "+order, w), m.box(m.c("  "+pad("PORT", 7)+pad("PROJECT", name)+pad("PROCESS", proc)+pad("RSS", ram)+axis(track)+"  STOP", dim), w), m.box(m.c(strings.Repeat("─", w-4), line), w)}
-	for i := start; i < min(start+n, len(m.rows)); i++ {
+	for i := start; i < end; i++ {
 		t := m.rows[i]
 		back, mark := bg, "  "
 		active := i == m.idx
@@ -142,12 +233,63 @@ func (m *state) table(n int) []string {
 			}
 			return m.paint.style(pad(s, n-1)+" ", color, back, active && (color == fg || color == mint))
 		}
-		label := t.Label(m.now)
+		label := t.stopLabel(m.now)
 		if len(label) > 11 {
 			label = strings.TrimSuffix(label, " left")
 		}
-		row := m.paint.style(mark, cyan, back, active) + cell(fmt.Sprintf(":%d", t.Port), mint, 7) + cell(t.Owner, fg, name) + cell(t.Executable, "#ADC1E2", proc) + cell(strings.Replace(t.Memory(), " MiB", "M", 1), dim, ram) + m.track(t, track, back) + m.paint.style("  "+pad(label, 11), tone(t), back, active)
-		lines = append(lines, m.c("│", line)+m.paint.style(" ", fg, back, false)+row+m.paint.style(" ", fg, back, false)+m.c("│", line))
+		extra := m.processLines(t, proc)
+		var identity string
+		if g := t.Group; g != nil {
+			fold := "+"
+			if m.expanded[t.key()] {
+				fold = "-"
+			}
+			count := g.portCount()
+			if proc == 0 {
+				count = fmt.Sprintf("(%d)", len(g.Ports))
+			}
+			processes := fmt.Sprintf("%d procs", g.Processes)
+			if g.Processes == 1 {
+				processes = "1 proc"
+			}
+			procWidth := min(proc, width(processes)+1)
+			ownerWidth := 7 + name + proc - procWidth - width(count) - 1
+			identity = cell(fold+" "+t.Owner, purple, ownerWidth) + cell(count, mint, width(count)+1) + cell(processes, dim, procWidth)
+		} else {
+			port := fmt.Sprintf(":%d", t.Port)
+			if t.child {
+				mark = strings.TrimSuffix(mark, " ") + "│"
+				if len(port) < 6 {
+					port = " " + port
+				}
+			}
+			process := t.Executable
+			if len(extra) > 0 {
+				process = fmt.Sprintf("PID %d", t.PID)
+				if len(process) >= proc {
+					process = fmt.Sprintf("#%d", t.PID)
+				}
+			}
+			identity = cell(port, mint, 7) + cell(t.Owner, fg, name) + cell(process, "#ADC1E2", proc)
+		}
+		row := m.paint.style(mark, cyan, back, active) + identity + cell(strings.Replace(t.Memory(), " MiB", "M", 1), dim, ram) + m.track(t, track, back) + m.paint.style("  "+pad(label, 11), tone(t), back, active)
+		border := m.c("│", line)
+		margin := m.paint.style(" ", fg, back, false)
+		lines = append(lines, border+margin+row+margin+border)
+		for _, part := range extra {
+			if len(lines) >= n+3 {
+				break
+			}
+			prefix := "    "
+			if t.child {
+				prefix = " │  "
+			}
+			if proc > 0 && width(part) <= w-4-(2+7+name) {
+				prefix += space(2 + 7 + name - 4)
+			}
+			text := m.paint.style(prefix+pad(part, w-4-width(prefix)), "#ADC1E2", back, active)
+			lines = append(lines, border+margin+text+margin+border)
+		}
 	}
 	if len(m.rows) == 0 {
 		msg := "No matching ports · Esc clears filter"

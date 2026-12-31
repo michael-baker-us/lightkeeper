@@ -1,0 +1,194 @@
+package tui
+
+import (
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"portside/internal/model"
+)
+
+// Group is a presentation-only summary. Only Members have actionable target IDs.
+type Group struct {
+	Members                     []Row
+	Ports                       []int
+	Processes, Timed, Protected int
+	partialRSS                  bool
+}
+
+func (r Row) groupKey() string {
+	if r.Group != nil {
+		return r.Group.Members[0].groupKey()
+	}
+	if r.Root != nil && *r.Root != "" {
+		return "repo:" + *r.Root
+	}
+	return "process:" + r.ID
+}
+
+func (g *Group) PortList() string {
+	// Compress runs of at least three consecutive ports without hiding gaps.
+	var ports []string
+	for i := 0; i < len(g.Ports); {
+		j := i + 1
+		for j < len(g.Ports) && g.Ports[j] == g.Ports[j-1]+1 {
+			j++
+		}
+		if j-i >= 3 {
+			ports = append(ports, fmt.Sprintf("%d-%d", g.Ports[i], g.Ports[j-1]))
+		} else {
+			for _, p := range g.Ports[i:j] {
+				ports = append(ports, strconv.Itoa(p))
+			}
+		}
+		i = j
+	}
+	return strings.Join(ports, ", ")
+}
+
+func (g *Group) portCount() string {
+	if len(g.Ports) == 1 {
+		return "1 port"
+	}
+	return fmt.Sprintf("%d ports", len(g.Ports))
+}
+
+func (r Row) Memory() string {
+	value := r.Target.Memory()
+	if r.Group != nil && r.Group.partialRSS && r.RSS != nil {
+		return value + "+"
+	}
+	return value
+}
+
+// GroupedRows groups only matching listeners. Both summaries and their members
+// use the active sort. A worktree with a single match stays a normal listener.
+func GroupedRows(s model.Snapshot, query string, order int) []Row {
+	rows := Rows(s, query, order)
+	buckets := make(map[string][]Row)
+	for _, r := range rows {
+		key := r.groupKey()
+		buckets[key] = append(buckets[key], r)
+	}
+	result := make([]Row, 0, len(buckets))
+	for _, members := range buckets {
+		if len(members) == 1 {
+			result = append(result, members[0])
+			continue
+		}
+		g := &Group{Members: members}
+		// Never copy a member's identity into a summary. The schedule is
+		// the earliest stop, used for sorting and drawing the shared scale.
+		first := members[0]
+		owner := first.Owner
+		// A bundled runtime (e.g. Python.app) can override the process
+		// owner label. The summary still represents the whole worktree.
+		if first.Root != nil && *first.Root != "" {
+			name := filepath.Base(*first.Root)
+			if !strings.EqualFold(owner, name) {
+				owner = name
+			}
+		}
+		header := Row{Group: g, Target: model.Target{Owner: owner, Root: first.Root}}
+		seen := make(map[string]bool)
+		for i, member := range members {
+			members[i].child = true
+			g.Ports = append(g.Ports, member.Port)
+			if seen[member.ID] {
+				continue
+			}
+			seen[member.ID] = true
+			if member.RSS != nil {
+				if header.RSS == nil {
+					header.RSS = new(uint64)
+				}
+				*header.RSS += *member.RSS
+			} else {
+				g.partialRSS = true
+			}
+			if member.Protected != nil {
+				g.Protected++
+			}
+			if d := member.Schedule.Deadline; d != nil {
+				g.Timed++
+				if header.Schedule.Deadline == nil || d.Before(*header.Schedule.Deadline) {
+					header.Schedule = member.Schedule
+				}
+			}
+		}
+		g.Processes = len(seen)
+		if g.Protected == g.Processes {
+			header.Protected = first.Protected
+		}
+		slices.Sort(g.Ports)
+		g.Ports = slices.Compact(g.Ports)
+		header.Port = g.Ports[0]
+		result = append(result, header)
+	}
+	sortRows(result, order)
+	return result
+}
+
+func (m *state) groupedRows(query string) []Row {
+	var rows []Row
+	for _, r := range GroupedRows(m.s, query, m.order) {
+		rows = append(rows, r)
+		if r.Group != nil && m.expanded[r.key()] {
+			rows = append(rows, r.Group.Members...)
+		}
+	}
+	return rows
+}
+
+func (m *state) fold(open bool) {
+	r := m.sel()
+	if r.Group == nil && !r.child {
+		return
+	}
+	m.clear()
+	if m.expanded == nil {
+		m.expanded = make(map[string]bool)
+	}
+	if open {
+		m.expanded[r.groupKey()] = true
+	} else {
+		delete(m.expanded, r.groupKey())
+	}
+	m.filter()
+}
+
+func (m *state) groupPanel(r Row, budget int) []string {
+	g := r.Group
+	w := m.w
+	title := r.Owner + " · " + g.portCount()
+	if budget < 6 {
+		return []string{m.c(" "+title+" · "+g.PortList(), mint)}
+	}
+	next := "None"
+	if d := r.Schedule.Deadline; d != nil {
+		next = model.When(m.now, *d) + " · " + model.Left(d.Sub(m.now)) + " left"
+	}
+	path := r.Path()
+	if r.Root == nil || *r.Root == "" {
+		path = fmt.Sprintf("%s · PID %d", g.Members[0].Executable, g.Members[0].PID)
+	}
+	info := func(k, v, col string) string { return m.box(m.c(pad(k, 10), dim)+m.c(v, col), w) }
+	return []string{
+		m.top(title, r.Memory(), w),
+		info("Source", path, fg),
+		info("Ports", g.PortList(), mint),
+		info("Processes", fmt.Sprintf("%d total · %d timed · %d protected", g.Processes, g.Timed, g.Protected), fg),
+		info("Next stop", next, tone(r)),
+		m.bottom(w),
+	}
+}
+
+func (r Row) stopLabel(now time.Time) string {
+	if r.Group != nil && r.Schedule.Deadline != nil {
+		return "Next " + model.Left(r.Schedule.Deadline.Sub(now))
+	}
+	return r.Label(now)
+}

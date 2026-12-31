@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"os"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -30,6 +31,9 @@ type state struct {
 	last                                      time.Time
 	location                                  *time.Location
 	rows                                      []Row
+	grouped, fullProcess                      bool
+	expanded                                  map[string]bool
+	member                                    string
 	idx, order, w, h                          int
 	status, mode, input, query, prior, notice string
 	until                                     time.Time
@@ -41,14 +45,18 @@ type state struct {
 	paint                                     palette
 }
 
-func Run(ctx context.Context, sim *demo.Demo, read Read, write Write) error {
-	m := &state{ctx: ctx, sim: sim, read: read, write: write, paint: colors(), status: "SCANNING", now: time.Now(), last: time.Now()}
+func Run(ctx context.Context, sim *demo.Demo, read Read, write Write, grouped, fullProcess bool) error {
+	m := &state{ctx: ctx, grouped: grouped, fullProcess: fullProcess, sim: sim, read: read, write: write, paint: colors(), status: "SCANNING", now: time.Now(), last: time.Now()}
 	if sim != nil {
 		m.accept(sim.S, "DEMO")
 		m.selectRow("demo-snowshift/5173")
 		m.sample()
 	}
-	_, e := tea.NewProgram(m, tea.WithFPS(30), tea.WithContext(ctx)).Run()
+	_, e := tea.NewProgram(m,
+		tea.WithFPS(30), tea.WithContext(ctx),
+		tea.WithFilter(skipUnchangedSize),
+		tea.WithOutput(dashboardOutput{os.Stdout}),
+	).Run()
 	if e == tea.ErrInterrupted {
 		return nil
 	}
@@ -73,24 +81,55 @@ func (m *state) sel() Row {
 	return m.rows[m.idx]
 }
 
-func (m *state) selectRow(key string) {
+func (m *state) selectRow(key string) bool {
 	m.idx = max(0, min(m.idx, len(m.rows)-1))
 	for i, r := range m.rows {
 		if r.key() == key {
 			m.idx = i
-			break
+			return true
+		}
+		if r.Group != nil && !m.expanded[r.key()] {
+			for _, child := range r.Group.Members {
+				if child.key() == key {
+					m.member = key
+					m.idx = i
+					return true
+				}
+			}
 		}
 	}
+	return false
 }
 
 func (m *state) filter() {
-	key := m.sel().key()
+	old := m.sel()
 	q := m.query
 	if m.mode == "find" {
 		q = m.input
 	}
-	m.rows = Rows(m.s, q, m.order)
-	m.selectRow(key)
+	if m.grouped {
+		m.rows = m.groupedRows(q)
+	} else {
+		m.rows = Rows(m.s, q, m.order)
+	}
+	if m.selectRow(old.key()) || old.Group == nil {
+		return
+	}
+	// A group may flatten or shrink to one visible listener. Prefer the
+	// originally selected port, then any remaining member of that worktree.
+	found := false
+	for i, r := range m.rows {
+		if r.groupKey() != old.key() {
+			continue
+		}
+		if !found {
+			m.idx, found = i, true
+		}
+		if r.key() == m.member {
+			m.idx = i
+			return
+		}
+	}
 }
 
 func (m *state) feedback(text string) { m.notice = text; m.until = m.now.Add(6 * time.Second) }

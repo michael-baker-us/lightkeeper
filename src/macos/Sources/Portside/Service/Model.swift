@@ -81,7 +81,7 @@ struct Listener: Identifiable {
     query.isEmpty
       || [
         ":\(port)", String(target.pid), target.owner, target.executable ?? "", target.command ?? "",
-        target.branch ?? "",
+        target.branch ?? "", target.projectRoot ?? "",
       ].joined(separator: " ").localizedCaseInsensitiveContains(query)
   }
 }

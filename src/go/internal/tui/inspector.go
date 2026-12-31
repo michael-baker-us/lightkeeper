@@ -5,10 +5,15 @@ import (
 	"math"
 	"strings"
 	"time"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 func (m *state) sample() {
 	t := m.sel()
+	if t.Group != nil {
+		return
+	}
 	if t.ID != m.historyID {
 		m.historyID = t.ID
 		m.samples = nil
@@ -86,6 +91,9 @@ func (m *state) graph(w, h int) []string {
 
 func (m *state) panels(budget int) []string {
 	t := m.sel()
+	if t.Group != nil && budget > 0 {
+		return m.groupPanel(t, budget)
+	}
 	if t.ID == "" || budget < 1 {
 		return nil
 	}
@@ -111,7 +119,18 @@ func (m *state) panels(budget int) []string {
 	}
 	add("Branch", branch, purple)
 	add("Path", t.Path(), fg)
-	add("Exec", t.Exec(), fg)
+	exec := t.Exec()
+	if m.fullProcess && width(exec) > w-12 {
+		for i, part := range strings.Split(ansi.Hardwrap(exec, w-12, true), "\n") {
+			label := ""
+			if i == 0 {
+				label = "Exec"
+			}
+			add(label, part, fg)
+		}
+	} else {
+		add("Exec", exec, fg)
+	}
 	up := t.Uptime(m.now)
 	if t.Started != nil && m.now.Sub(*t.Started) >= time.Minute {
 		up = strings.TrimSuffix(m.now.Sub(*t.Started).Truncate(time.Minute).String(), "0s")
@@ -128,7 +147,7 @@ func (m *state) panels(budget int) []string {
 	}
 	out = append(out, m.bottom(w))
 	if w != m.w {
-		g := m.graph(m.w-w-1, 4)
+		g := m.graph(m.w-w-1, len(out)-3)
 		for i := range out {
 			out[i] += " " + g[i]
 		}

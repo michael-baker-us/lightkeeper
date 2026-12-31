@@ -1,0 +1,24 @@
+ ◐ PORTSIDE   15 ports  /  1.66 GiB  /  3 timed                  DEMO  16:00:00
+
+╭─ Grouped by repo ─────────────────────────────────────── sort 1–4/16 · port ─╮
+│   PORT   PROJECT     PROCESS       RSS     now  30     60   90m  STOP        │
+│ ──────────────────────────────────────────────────────────────────────────── │
+│   :3000  Postie      node          286M    ━━━━━━━━━●┄┄┄┄┄┄┄┄┄┄  42m left    │
+│   - Snowshift     10 ports 3 procs 582M    ━━━━●┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  Next 18m    │
+│ ›│ :4100 Snowshift   PID 8442      96M     ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄∞  No limit    │
+│  │                   snowshift-background-worker-service                     │
+│  │ :4101 Snowshift   PID 8442      96M     ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄∞  No limit    │
+│  │                   snowshift-background-worker-service                     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Snowshift :4100 ───────────────────╮ ╭─ Memory ──────────────────── 96 MiB ─╮
+│ Branch  feat/hollow-crown           │ │          █                           │
+│ Path    /Users/demo/Developer/snow… │ │         ▁█▃        ▁                 │
+│ Exec    snowshift-background-worker │ │         ███        █▆▆             ▂ │
+│         -service                    │ │ ▅▄█▃▃  ▅███   ▄▅▇█████▆█▄▅   ▆▅█ ▁ █ │
+│ PID     8442   Up 23m               │ │ █████▆█████▇▇▆████████████▅▇▅█████▅█ │
+│ Stops   No limit                    │ │ −2m   81–115 MiB   peak 115      now │
+╰─────────────────────────────────────╯ ╰──────────────────────────────────────╯
+
+ ← collapse · Enter details   ·   Next stop  Snowshift :5173  ·  16:18:00
+ ↑↓ move  / find  s sort  g flat  p compact  l lease  c curfew  r release
+ x stop  ? help  q quit

@@ -14,58 +14,29 @@ enum Filter: String, CaseIterable {
     }
   }
 }
-enum Column: String, CaseIterable {
-  case port = "Port"
-  case owner = "Owner"
-  case process = "Process"
-  case rss = "Memory"
-  case stop = "Stops"
-  func before(_ a: Listener, _ b: Listener) -> Bool {
-    let t = a.target
-    let u = b.target
-    switch self {
-    case .port: return (a.port, a.id) < (b.port, b.id)
-    case .owner: return (t.owner.lowercased(), a.id) < (u.owner.lowercased(), b.id)
-    case .process: return (t.executable ?? "", a.id) < (u.executable ?? "", b.id)
-    case .rss: return (t.rssBytes ?? 0, a.id) < (u.rssBytes ?? 0, b.id)
-    case .stop:
-      return (t.schedule.deadline ?? .distantFuture, a.id) < (
-        u.schedule.deadline ?? .distantFuture, b.id
-      )
-    }
-  }
-  var size: CGFloat? {
-    switch self {
-    case .port: return 64
-    case .owner: return nil
-    case .process: return 103
-    case .rss: return 78
-    case .stop: return 100
-    }
-  }
-}
 struct Desktop: View {
   @EnvironmentObject var store: Store
   @State var selected: String?
   @State private var query = ""
   @State private var filter = Filter.all
-  @State private var column = Column.port
-  @State private var ascending = true
+  @State var openGroups = Set<String>()
   @State private var showDetail = false
-  var rows: [Listener] {
-    store.rows.filter { $0.matches(query) && filter.allows($0.target) }.sorted {
-      ascending ? column.before($0, $1) : column.before($1, $0)
-    }
-  }
   var body: some View {
-    let list = rows
-    let active = list.first(where: { $0.id == selected }) ?? list.first
+    let rows = store.rows.filter { $0.matches(query) && filter.allows($0.target) }
+    let list = store.display.items(rows, expanded: openGroups)
+    let active =
+      list.first { $0.id == selected }
+      ?? list.first { item in
+        selected != nil
+          && (item.listener?.groupID == selected || item.members.contains { $0.id == selected })
+      } ?? list.first
     VStack(spacing: 0) {
       GeometryReader { g in
         let wide = g.size.width >= 826
         HStack(spacing: 0) {
           if wide || !showDetail || active == nil {
-            browser(list, wide: wide, room: wide ? g.size.width - 333 : g.size.width)
+            browser(
+              list, count: rows.count, wide: wide, room: wide ? g.size.width - 333 : g.size.width)
           }
           if let active, wide || showDetail {
             Divider()
@@ -75,7 +46,11 @@ struct Desktop: View {
                   .top, .horizontal,
                 ])
               }
-              Inspector(row: active).id(active.id + String(store.session))
+              if let listener = active.listener {
+                Inspector(row: listener).id(listener.id + String(store.session))
+              } else {
+                GroupInspector(item: active)
+              }
             }.frame(width: wide ? 332 : nil).background(.primary.opacity(0.035))
           }
         }
@@ -87,7 +62,10 @@ struct Desktop: View {
       .onAppear { store.visible("desktop", true) }.onDisappear { store.visible("desktop", false) }
       .tint(.brand)
   }
-  func browser(_ list: [Listener], wide: Bool, room: CGFloat) -> some View {
+  func browser(_ list: [ListenerItem], count: Int, wide: Bool, room: CGFloat) -> some View {
+    let column = store.display.column
+    let ascending = store.display.ascending
+    let processWidth: CGFloat = store.display.fullProcess ? min(210, max(103, room - 492)) : 103
     let columns = Column.allCases.filter {
       !($0 == .rss && room < 570 || $0 == .process && room < 470)
     }
@@ -106,17 +84,13 @@ struct Desktop: View {
           }.buttonStyle(.plain).accessibilityAddTraits(filter == f ? .isSelected : [])
         }
         Spacer()
-        Text(String(list.count)).monospacedDigit().foregroundStyle(.secondary)
+        Text(String(count)).monospacedDigit().foregroundStyle(.secondary)
+        ViewOptionsMenu().padding(.leading, 6)
       }.padding(.bottom, 5)
       HStack(spacing: 6) {
         ForEach(columns, id: \.self) { c in
           Button {
-            if column == c {
-              ascending.toggle()
-            } else {
-              column = c
-              ascending = c != .rss
-            }
+            store.display.sort(by: c)
           } label: {
             HStack(spacing: 4) {
               Text(c.rawValue)
@@ -125,8 +99,11 @@ struct Desktop: View {
                   .system(size: 9, weight: .bold))
               }
             }
-          }.buttonStyle(.plain).frame(width: c.size, alignment: c == .stop ? .trailing : .leading)
-            .frame(maxWidth: c == .owner ? .infinity : nil, alignment: .leading)
+          }.buttonStyle(.plain).frame(
+            width: c == .process ? processWidth : c.size,
+            alignment: c == .stop ? .trailing : .leading
+          )
+          .frame(maxWidth: c == .owner ? .infinity : nil, alignment: .leading)
         }
       }.font(.caption.weight(.medium)).foregroundStyle(.secondary).padding(.horizontal, 11)
       if store.rows.isEmpty {
@@ -138,48 +115,53 @@ struct Desktop: View {
         ScrollViewReader { proxy in
           ScrollView {
             LazyVStack(spacing: 2) {
-              ForEach(list) { row in
-                let t = row.target
-                HStack(spacing: 6) {
-                  Text(":" + String(row.port)).monospaced().frame(width: 64, alignment: .leading)
-                  VStack(alignment: .leading, spacing: 4) {
-                    Text(t.owner).fontWeight(.semibold)
-                    HStack(spacing: 4) {
-                      if t.branch != nil { Image(systemName: "arrow.triangle.branch") }
-                      Text(t.branch ?? "PID \(t.pid)")
-                    }.font(.caption).opacity(0.75)
-                  }.frame(maxWidth: .infinity, alignment: .leading)
-                  if columns.contains(.process) {
-                    Text(t.executable ?? "—").frame(width: 103, alignment: .leading)
+              ForEach(list) { item in
+                Button {
+                  choose(item, wide: wide)
+                } label: {
+                  Group {
+                    if let row = item.listener {
+                      listenerRow(
+                        row, child: item.parent != nil, columns: columns, processWidth: processWidth
+                      )
+                    } else {
+                      GroupRow(
+                        item: item, open: openGroups.contains(item.id),
+                        compact: !columns.contains(.rss))
+                    }
                   }
-                  if columns.contains(.rss) {
-                    Text(t.memory).monospacedDigit().frame(width: 78, alignment: .leading)
-                  }
-                  TimelineView(.periodic(from: .now, by: 1)) { _ in Status(t: t, now: store.now) }
-                    .frame(width: 100, alignment: .trailing)
-                }.foregroundStyle(selected == row.id ? Color.brand : Color.primary).lineLimit(1)
-                  .frame(height: 52).padding(.horizontal, 9)
+                  .foregroundStyle(selected == item.id ? Color.brand : Color.primary)
+                  .padding(.horizontal, 9)
                   .background(
-                    selected == row.id ? Color.brand.opacity(0.12) : Color.clear,
+                    selected == item.id ? Color.brand.opacity(0.12) : Color.clear,
                     in: RoundedRectangle(cornerRadius: 9)
-                  )
-                  .contentShape(Rectangle()).onTapGesture {
-                    selected = row.id
-                    if !wide { showDetail = true }
-                  }
-                  .id(row.id).accessibilityElement(children: .combine).accessibilityAddTraits(
-                    selected == row.id ? [.isSelected, .isButton] : .isButton
-                  ).accessibilityAction {
-                    selected = row.id
-                    if !wide { showDetail = true }
-                  }
+                  ).contentShape(Rectangle())
+                }.buttonStyle(.plain).focusable(false)
+                  .id(item.id).accessibilityAddTraits(selected == item.id ? .isSelected : [])
               }
             }
           }.focusable().focusEffectDisabled()
+            .onKeyPress("p") {
+              store.display.fullProcess.toggle()
+              return .handled
+            }
+            .onKeyPress("g") {
+              store.display.grouped.toggle()
+              return .handled
+            }
             .onMoveCommand { dir in
-              guard dir == .up || dir == .down,
-                let index = list.firstIndex(where: { $0.id == selected })
-              else { return }
+              guard let index = list.firstIndex(where: { $0.id == selected }) else { return }
+              let item = list[index]
+              if dir == .left, let id = item.parent ?? (item.listener == nil ? item.id : nil) {
+                openGroups.remove(id)
+                selected = id
+                return
+              }
+              if dir == .right && item.listener == nil {
+                openGroups.insert(item.id)
+                return
+              }
+              guard dir == .up || dir == .down else { return }
               let row = list[max(0, min(list.count - 1, index + (dir == .up ? -1 : 1)))]
               selected = row.id
               proxy.scrollTo(row.id)
@@ -187,11 +169,53 @@ struct Desktop: View {
             .onChange(of: selected) { if let selected { proxy.scrollTo(selected) } }
         }
         .onKeyPress(.return) {
-          if !wide { showDetail = true }
+          if let item = list.first(where: { $0.id == selected }) { choose(item, wide: wide) }
           return .handled
         }
       }
     }.padding(.horizontal, 14).padding(.top, 16).frame(
       maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+  }
+
+  private func choose(_ item: ListenerItem, wide: Bool) {
+    selected = item.id
+    if item.listener == nil {
+      if !openGroups.insert(item.id).inserted { openGroups.remove(item.id) }
+    } else if !wide {
+      showDetail = true
+    }
+  }
+
+  private func listenerRow(_ row: Listener, child: Bool, columns: [Column], processWidth: CGFloat)
+    -> some View
+  {
+    let t = row.target
+    let full = store.display.fullProcess
+    return HStack(spacing: 6) {
+      Text(":" + String(row.port)).monospaced().frame(
+        width: 64, alignment: child ? .center : .leading
+      )
+      .overlay(alignment: .leading) {
+        if child { Rectangle().fill(Color.brand.opacity(0.4)).frame(width: 2, height: 32) }
+      }
+      VStack(alignment: .leading, spacing: 4) {
+        Text(t.owner).fontWeight(.semibold)
+        HStack(spacing: 4) {
+          if t.branch != nil { Image(systemName: "arrow.triangle.branch") }
+          Text(t.branch ?? "PID \(t.pid)")
+        }.font(.caption).opacity(0.75)
+        if full && !columns.contains(.process) {
+          ProcessName(target: t, full: true).font(.callout)
+        }
+      }.frame(maxWidth: .infinity, alignment: .leading)
+      if columns.contains(.process) {
+        ProcessName(target: t, full: full).frame(width: processWidth, alignment: .leading)
+      }
+      if columns.contains(.rss) {
+        Text(t.memory).monospacedDigit().frame(width: 78, alignment: .leading)
+      }
+      TimelineView(.periodic(from: .now, by: 1)) { _ in Status(t: t, now: store.now) }
+        .frame(width: 100, alignment: .trailing)
+    }.lineLimit(1).padding(.vertical, 6).frame(minHeight: 52)
   }
 }

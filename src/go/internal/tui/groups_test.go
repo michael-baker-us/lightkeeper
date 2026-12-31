@@ -1,0 +1,170 @@
+package tui
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"portside/internal/demo"
+	"portside/internal/model"
+)
+
+func stack() *state {
+	d := demo.Stack()
+	m := &state{sim: d, w: 80, h: 24}
+	m.accept(d.S, "DEMO")
+	m.selectRow("demo-snowshift/5173")
+	return m
+}
+
+func TestGrouping(t *testing.T) {
+	s := demo.Stack().S
+	rows := GroupedRows(s, "", 0)
+	if len(rows) != 6 {
+		t.Fatal(len(rows))
+	}
+	r := rows[1]
+	g := r.Group
+	if g == nil || r.ID != "" || g.Processes != 3 || g.Timed != 1 || len(g.Ports) != 10 || g.PortList() != "4100-4108, 5173" || r.Memory() != "582 MiB" || r.stopLabel(s.At) != "Next 18m" {
+		t.Fatal(r, g)
+	}
+	for _, order := range []int{1, 2} {
+		if got := GroupedRows(s, "", order)[0]; got.key() != r.key() {
+			t.Fatal("unexpected group order", order, got)
+		}
+	}
+	if got := GroupedRows(s, ":5173", 0); len(got) != 1 || got[0].ID != "demo-snowshift" {
+		t.Fatal(got)
+	}
+	if got := GroupedRows(s, "410", 0); len(got) != 1 || len(got[0].Group.Ports) != 9 || got[0].Group.Timed != 0 {
+		t.Fatal(got)
+	}
+}
+
+func TestGroupBoundaries(t *testing.T) {
+	s := demo.Stack().S
+	a, b := s.Targets[6], s.Targets[7]
+	b.Root = model.Ptr("/other/snowshift")
+	s.Targets = []model.Target{a, b}
+	if got := GroupedRows(s, "", 0); len(got) != 2 {
+		t.Fatal("different worktrees merged")
+	}
+	a.Root = nil
+	b.Root = nil
+	s.Targets = []model.Target{a, b}
+	if got := GroupedRows(s, "", 0); len(got) != 2 || got[0].Group.Processes != 1 || got[1].Group.Processes != 1 {
+		t.Fatal("unrelated processes merged")
+	}
+	a.Owner = "Python"
+	a.Root = model.Ptr("/repo")
+	b.Root = model.Ptr("/repo")
+	b.Endpoints = append(b.Endpoints, a.Endpoints[0])
+	b.RSS = nil
+	b.Protected = model.Ptr("shared")
+	s.Targets = []model.Target{a, b}
+	row := GroupedRows(s, "repo", 0)[0]
+	if row.Owner != "repo" || row.Group == nil || row.Group.Protected != 1 || row.Memory() != "96 MiB+" || len(row.Group.Members) != 10 || len(row.Group.Ports) != 9 {
+		t.Fatal(row)
+	}
+}
+
+func TestGroupControls(t *testing.T) {
+	m := stack()
+	press := func(key string) {
+		switch key {
+		case "enter":
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		case "left":
+			m.Update(tea.KeyPressMsg{Code: tea.KeyLeft})
+		case "esc":
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+		default:
+			for _, c := range key {
+				m.Update(tea.KeyPressMsg{Code: c, Text: string(c)})
+			}
+		}
+	}
+	press("g")
+	if m.sel().Group == nil {
+		t.Fatal("selected listener lost")
+	}
+	for _, key := range []string{"x", "r", "l", "c"} {
+		press(key)
+		if m.mode != "" || m.draft.Target != "" || m.sel().Group.Timed != 1 {
+			t.Fatal(key)
+		}
+	}
+	press("g")
+	if m.sel().Port != 5173 {
+		t.Fatal("lost selected port")
+	}
+	press("g")
+	press("enter")
+	press("j")
+	if m.sel().Port != 4100 {
+		t.Fatal(m.render())
+	}
+	press("s")
+	m.accept(m.sim.S, "DEMO")
+	if m.sel().Port != 4100 {
+		t.Fatal("lost member on sort or refresh")
+	}
+	press("l45m")
+	press("enter")
+	if m.sel().Label(m.now) != "45m left" {
+		t.Fatal(m.render())
+	}
+	for _, r := range m.rows {
+		if r.child && r.Port >= 4105 && r.Label(m.now) == "45m left" {
+			t.Fatal("sibling changed")
+		}
+	}
+	press("left")
+	if m.sel().Group == nil || m.sel().Group.Timed != 2 || len(m.rows) != 6 {
+		t.Fatal(m.render())
+	}
+	press("/5173")
+	if m.sel().ID != "demo-snowshift" {
+		t.Fatal(m.render())
+	}
+	press("esc")
+	if m.sel().Group == nil {
+		t.Fatal(m.render())
+	}
+	press("enter")
+	press("j")
+	press("x")
+	target := m.sel().ID
+	m.sim.S.Targets = slices.DeleteFunc(m.sim.S.Targets, func(t model.Target) bool { return t.ID == target })
+	m.sim.Advance(time.Second)
+	m.accept(m.sim.S, "DEMO")
+	if m.mode != "" || m.draft.Target != "" {
+		t.Fatal("confirmation outlived its member")
+	}
+}
+
+func TestGroupLayout(t *testing.T) {
+	m := stack()
+	m.key(tea.KeyPressMsg{Code: 'g', Text: "g"})
+	for _, size := range [][2]int{{100, 30}, {80, 24}, {60, 20}, {46, 10}} {
+		m.w, m.h = size[0], size[1]
+		for _, open := range []bool{false, true} {
+			m.fold(open)
+			view := m.render()
+			if m.w >= 60 && (!strings.Contains(view, "10 ports") || !strings.Contains(view, "Snowshift") || !strings.Contains(view, "Next 18m")) {
+				t.Fatal(view)
+			}
+			for _, line := range strings.Split(view, "\n") {
+				if width(line) > m.w {
+					t.Fatal(line)
+				}
+			}
+			if m.w == 80 {
+				t.Log("\n" + view)
+			}
+		}
+	}
+}

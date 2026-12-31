@@ -4,6 +4,11 @@ binary = "build/portside"
 env = dict(os.environ, NO_COLOR="1", TERM="xterm-256color", PORTSIDE_HOME="/dev/null/no-daemon")
 assert json.loads(subprocess.check_output([binary,"--demo","ls","--json"],env=env))["source"]=="demo"
 assert b"\033" not in subprocess.check_output([binary],env=env)
+grouped=subprocess.check_output([binary,"--demo=stack","ls","--group"],env=env)
+assert grouped.count(b"Snowshift")==1 and b"4100-4108, 5173" in grouped and b"582 MiB" in grouped
+assert subprocess.check_output([binary,"--demo=stack","--group"],env=env)==grouped
+invalid=subprocess.run([binary,"--demo","ls","--json","--group"],env=env,capture_output=True)
+assert invalid.returncode==2 and not invalid.stdout and b"--group" in invalid.stderr
 master,slave=pty.openpty()
 colors=dict(env,COLORTERM="truecolor")
 colors.pop("NO_COLOR")
@@ -22,18 +27,34 @@ for finish in (b'q',b'\x03',signal.SIGINT):
     def size(h,w):
         fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack("HHHH",h,w,0,0))
     size(30,100)
-    p=subprocess.Popen([binary,"--demo"],stdin=slave,stdout=slave,stderr=slave,env=env)
+    stack=finish==b'\x03'
+    args=["--demo=stack","--group","--full-process"] if stack else ["--demo"]
+    p=subprocess.Popen([binary,*args],stdin=slave,stdout=slave,stderr=slave,env=env)
     def read(delay=.14):
         data=b''
         end=time.monotonic()+delay
         while time.monotonic()<end and select.select([master],[],[],max(0,end-time.monotonic()))[0]:
             data+=os.read(master,65536)
+        # ED 2 can push the dashboard into iTerm2 history. ED 3 would
+        # remove existing shell history along with it.
+        assert b"\x1b[2J" not in data and b"\x1b[3J" not in data
         return data
     def send(keys):
         os.write(master,keys)
         return read()
     start=read(.45)
     assert b"Snowshift" in start and b"\x1b[?1049h" in start and b"38;2" not in start,start[:200]
+    if stack:
+        assert b"Grouped by repo" in start and b"10 ports" in start
+        assert b"Select a port" in send(b"x")
+        unfolded=send(b"\r")
+        assert b":4100" in unfolded and b"snowshift-background-worker-service" in unfolded
+        assert b"names" in send(b"p")
+        # Bubble Tea only repaints the suffix after the unchanged prefix.
+        assert b"worker-service" in send(b"p")
+        send(b"j")
+        assert b"expand" in send(b"\x1b[D")
+        assert b"Listeners" in send(b"g")
     if finish==b'q':
         assert b"Find" in send(b"/snow")
         send(b"\x1b")
@@ -43,9 +64,20 @@ for finish in (b'q',b'\x03',signal.SIGINT):
         assert b"memory" in send(b"s")
         send(b"j")
         send(b"k")
+        # A resize signal with unchanged geometry must leave the current
+        # frame alone, including while the clock updates.
+        p.send_signal(signal.SIGWINCH)
+        unchanged=read(1.2)
+        assert b"PORTSIDE" not in unchanged and b"\x1b[?1049" not in unchanged
         size(24,80)
         p.send_signal(signal.SIGWINCH)
-        assert b"Snowshift" in read(.25)
+        resized=read(.25)
+        assert b"PORTSIDE" in resized and b"Snowshift" in resized
+        assert b"\x1b[?1049" not in resized
+        # During a fast shrink, an in-flight repaint may now be taller
+        # than the window. Full repaints must not scroll at the bottom.
+        repaint=resized[resized.index(b"PORTSIDE"):resized.index(b"q quit")]
+        assert b"\n" not in repaint
         send(b"l45m")
         result=send(b"\r")
         assert b"45" in result and b"Lease set" in result
@@ -65,4 +97,4 @@ for finish in (b'q',b'\x03',signal.SIGINT):
     assert after==before,(finish,after,before)
     os.close(master)
     os.close(slave)
-print("PTY interactions, resize, interrupt and restoration passed")
+print("PTY interactions, in-place redraws, resize, interrupt and restoration passed")

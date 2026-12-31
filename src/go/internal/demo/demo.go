@@ -47,3 +47,27 @@ func (d *Demo) Apply(r model.Request) *model.Fault {
 	}
 	return model.Err("not_found", "Listener gone")
 }
+
+// Stack keeps the standard demo intact and gives Snowshift ten distinct
+// ports across three processes for exploring grouping and action scope.
+func Stack() *Demo {
+	d := New()
+	base, _ := d.S.Find("demo-snowshift")
+	for index, proc := range []struct {
+		name        string
+		first, last int
+	}{{"snowshift-background-worker-service", 4100, 4104}, {"python", 4105, 4108}} {
+		t := base
+		t.ID = "demo-stack-" + proc.name
+		t.PID += index + 1
+		t.Executable = proc.name
+		t.RSS = model.Ptr(uint64(96+index*48) << 20)
+		t.Schedule = model.Schedule{Mode: "none"}
+		t.Endpoints = nil
+		for port := proc.first; port <= proc.last; port++ {
+			t.Endpoints = append(t.Endpoints, model.Endpoint{Transport: "tcp", Address: "127.0.0.1", Port: port})
+		}
+		d.S.Targets = append(d.S.Targets, t)
+	}
+	return d
+}

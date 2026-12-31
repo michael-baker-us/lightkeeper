@@ -26,7 +26,12 @@ func (m *state) scopeFits() bool {
 
 func (m *state) footer() []string {
 	if m.mode == "help" {
-		return []string{m.c(" j/k ↑↓ select   / search   s sort   Enter details", cyan), m.c(" l lease   c curfew   r release   x stop", cyan), m.c(" Space freeze RSS   Esc back   q quit", dim)}
+		return []string{
+			m.c(" j/k ↑↓ select   / search   s sort", cyan),
+			m.c(" g group   p full names   Enter open   ← fold", cyan),
+			m.c(" l lease   c curfew   r release   x stop", cyan),
+			m.c(" Space freeze RSS   Esc back   q quit", dim),
+		}
 	}
 	if m.mode == "find" {
 		return []string{m.badge("Find", purple) + " " + m.input + "▏", m.c(" Enter keep   Esc restore", dim)}
@@ -64,6 +69,14 @@ func (m *state) footer() []string {
 		}
 	}
 	col := mint
+	if t := m.sel(); t.Group != nil {
+		note = "Enter expand · select a port to edit"
+		if m.expanded[t.key()] {
+			note = "Enter collapse · ↓ select a port"
+		}
+	} else if t.child {
+		note = "← collapse · Enter details   ·   " + note
+	}
 	if m.s.Partial {
 		note = "Some processes are hidden · scan incomplete"
 		col = gold
@@ -81,12 +94,25 @@ func (m *state) footer() []string {
 	}
 	out := []string{m.c(" "+note, col)}
 	keys := ""
-	for _, pair := range [][2]string{{"↑↓", "move"}, {"/", "find"}, {"s", "sort"}, {"l", "lease"}, {"c", "curfew"}, {"r", "release"}, {"x", "stop"}, {"?", "help"}, {"q", "quit"}} {
+	groupLabel := "group"
+	if m.grouped {
+		groupLabel = "flat"
+	}
+	processLabel := "names"
+	if m.fullProcess {
+		processLabel = "compact"
+	}
+	actions := [][2]string{{"↑↓", "move"}, {"/", "find"}, {"s", "sort"}, {"g", groupLabel}, {"p", processLabel}}
+	if m.sel().Group == nil {
+		actions = append(actions, [2]string{"l", "lease"}, [2]string{"c", "curfew"}, [2]string{"r", "release"}, [2]string{"x", "stop"})
+	}
+	actions = append(actions, [2]string{"?", "help"}, [2]string{"q", "quit"})
+	for _, pair := range actions {
 		color := "#ADC1E2"
 		if pair[0] == "x" {
 			color = red
 		}
-		part := m.badge(pair[0], color) + " " + pair[1] + "  "
+		part := m.badge(pair[0], color) + pair[1] + " "
 		if width(keys+part) > m.w {
 			out = append(out, keys)
 			keys = ""
@@ -125,12 +151,23 @@ func (m *state) render() string {
 		lines = append(lines, "")
 	}
 	spare := h - len(lines) - len(footer) - 4
-	panels := m.panels(spare - 1)
-	if len(panels) >= spare {
+	cols := m.columns()
+	available := spare - m.processHeight(m.sel(), cols.process)
+	if available < 0 && m.mode == "" {
+		// Keep the full name visible in short windows before dropping any
+		// controls needed to review or confirm an action.
+		spare += len(footer) - 1
+		footer = []string{m.c(" p compact   ? help   q quit", dim)}
+		if m.processHeight(m.sel(), cols.process) > spare {
+			footer = []string{m.c(" Enlarge to see full name · p compact · q quit", gold)}
+		}
+	}
+	panels := m.panels(available)
+	if len(panels) > available {
 		panels = nil
 	}
 	n := max(1, spare-len(panels))
-	lines = append(lines, m.table(n)...)
+	lines = append(lines, m.table(n, cols)...)
 	lines = append(lines, panels...)
 	if len(lines)+len(footer) < h && h >= 23 {
 		lines = append(lines, "")

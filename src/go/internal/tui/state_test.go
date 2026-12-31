@@ -35,19 +35,38 @@ func TestScreens(t *testing.T) {
 				t.Fatal(v)
 			}
 			path := fmt.Sprintf("testdata/%dx%d.txt", m.w, m.h)
-			v = strings.TrimRight(v, " \n") + "\n"
-			if os.Getenv("UPDATE") == "1" {
-				if err := os.WriteFile(path, []byte(v), 0644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			b, err := os.ReadFile(path)
-			if err != nil || string(b) != v {
-				t.Fatalf("%s changed\n%s", path, v)
-			}
+			checkScreen(t, path, v)
 		}
 	}
 }
+
+func checkScreen(t *testing.T, path string, v string) {
+	t.Helper()
+	lines := strings.Split(strings.TrimRight(v, " \n"), "\n")
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], " ")
+	}
+	v = strings.Join(lines, "\n") + "\n"
+	if os.Getenv("UPDATE") == "1" {
+		if err := os.WriteFile(path, []byte(v), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || string(b) != v {
+		t.Fatalf("%s changed\n%s", path, v)
+	}
+}
+
+func TestGroupedProcessScreen(t *testing.T) {
+	m := stack()
+	m.fullProcess, m.grouped = true, true
+	m.filter()
+	m.fold(true)
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	checkScreen(t, "testdata/grouped-full-80x24.txt", m.render())
+}
+
 func TestKey(t *testing.T) {
 	m := fixture()
 	press := func(s string) {

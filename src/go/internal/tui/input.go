@@ -139,6 +139,20 @@ func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
 		m.mode = "help"
 	case " ":
 		m.frozen = !m.frozen
+	case "p":
+		m.fullProcess = !m.fullProcess
+	case "g":
+		m.clear()
+		m.grouped = !m.grouped
+		m.filter()
+	case "left":
+		if m.grouped {
+			m.fold(false)
+		}
+	case "right":
+		if cur.Group != nil {
+			m.fold(true)
+		}
 	case "s":
 		m.order = (m.order + 1) % 3
 		m.filter()
@@ -155,12 +169,18 @@ func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
 			m.idx = (m.idx + delta + len(m.rows)) % len(m.rows)
 		}
 	case "enter":
-		if m.mode == "detail" {
+		if cur.Group != nil {
+			m.fold(!m.expanded[cur.key()])
+		} else if m.mode == "detail" {
 			m.clear()
 		} else if cur.ID != "" {
 			m.mode = "detail"
 		}
 	case "l", "c", "r", "x":
+		if cur.Group != nil {
+			m.feedback("Select a port inside the group first")
+			return nil
+		}
 		if cur.ID == "" {
 			return nil
 		}

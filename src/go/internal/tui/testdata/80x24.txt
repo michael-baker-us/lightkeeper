@@ -1,5 +1,5 @@
- ◐ PORTSIDE   6 ports  /  1.43 GiB  /  3 timed                   DEMO  16:00:00 
-                                                                                
+ ◐ PORTSIDE   6 ports  /  1.43 GiB  /  3 timed                   DEMO  16:00:00
+
 ╭─ Listeners ────────────────────────────────────────────────────── sort port ─╮
 │   PORT   PROJECT     PROCESS   RSS     now    30     60     90m  STOP        │
 │ ──────────────────────────────────────────────────────────────────────────── │
@@ -17,7 +17,7 @@
 │ PID     8441   Up 23m               │ │ █████▅▇████▇▆▅████████████▄▆▄███▇█▄█ │
 │ Stops   Today 16:18:00 -05:00       │ │ −2m   288–410 MiB   peak 410     now │
 ╰─────────────────────────────────────╯ ╰──────────────────────────────────────╯
-                                                                                
- Next stop  Snowshift :5173  ·  16:18:00                                        
- ↑↓  move   /  find   s  sort   l  lease   c  curfew   r  release   x  stop     
- ?  help   q  quit
+
+ Next stop  Snowshift :5173  ·  16:18:00
+ ↑↓ move  / find  s sort  g group  p names  l lease  c curfew  r release
+ x stop  ? help  q quit
