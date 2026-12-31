@@ -3,6 +3,7 @@ package tui
 import (
 	"os"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -51,7 +52,7 @@ func (p palette) style(text, color, back string, bold bool) string {
 	return s.Render(text)
 }
 
-var ascii = strings.NewReplacer("╭", "+", "╮", "+", "╰", "+", "╯", "+", "│", "|", "─", "-", "━", "=", "●", "o", "┄", ".", "∞", "~", "◇", "#", "›", ">", "◐", "@", "…", ".", "·", ".", "—", "-", "–", "-", "↑", "^", "↓", "v", "▏", "|", "→", ">", "←", "<", "−", "-")
+var ascii = strings.NewReplacer("▸", ">", "▾", "v", "╭", "+", "╮", "+", "╰", "+", "╯", "+", "│", "|", "─", "-", "━", "=", "●", "o", "┄", ".", "∞", "~", "◇", "#", "›", ">", "◐", "@", "…", ".", "·", ".", "—", "-", "–", "-", "↑", "^", "↓", "v", "▏", "|", "→", ">", "←", "<", "−", "-")
 
 func width(s string) int { return lipgloss.Width(s) }
 func pad(s string, n int) string {
@@ -81,9 +82,12 @@ func (m *state) box(s string, n int) string {
 	return m.c("│", line) + " " + pad(s, n-4) + " " + m.c("│", line)
 }
 
-func tone(t Row) string {
+func (m *state) tone(t Row) string {
 	if t.Protected != nil {
 		return gold
+	}
+	if t.dueSoon(m.now) {
+		return red
 	}
 	switch t.Schedule.Mode {
 	case "lease":
@@ -91,5 +95,9 @@ func tone(t Row) string {
 	case "curfew":
 		return purple
 	}
-	return dim
+	return mint
+}
+
+func (r Row) dueSoon(now time.Time) bool {
+	return r.Protected == nil && r.Schedule.Deadline != nil && r.Schedule.Deadline.Sub(now) <= 2*time.Minute
 }

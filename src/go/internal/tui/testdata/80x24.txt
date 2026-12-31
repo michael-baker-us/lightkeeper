@@ -1,7 +1,7 @@
- ◐ LIGHTKEEPER   6 ports  /  1.43 GiB  /  3 timed                DEMO  16:00:00
+ ◐ LIGHTKEEPER   6 ports  /  1.43 GiB  /  3 scheduled            DEMO  16:00:00
 
-╭─ Listeners ────────────────────────────────────────────────────── sort port ─╮
-│   PORT   PROJECT     PROCESS   RSS     now    30     60     90m  STOP        │
+╭─ Ports · All ──────────────────────────────────────────────────────── port↑ ─╮
+│   PORT   OWNER       PROCESS   RSS     now    30     60     90m  STOPS       │
 │ ──────────────────────────────────────────────────────────────────────────── │
 │   :3000  Postie      node      286M    ━━━━━━━━━━━●┄┄┄┄┄┄┄┄┄┄┄┄  42m left    │
 │ › :5173  Snowshift   vite      342M    ━━━━━●┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  18m left    │
@@ -19,5 +19,5 @@
 ╰─────────────────────────────────────╯ ╰──────────────────────────────────────╯
 
  Next stop  Snowshift :5173  ·  16:18:00
- ↑↓ move  Tab views  / find  s sort  g group  p names  h hide protected
- l lease  c curfew  r release  x stop  ? help  q quit
+ ↑↓ move  Tab projects  / find  F filter  s sort  S reverse  g group  p names
+ h hide protected  l lease  c curfew  r release  x stop  ? help  q quit

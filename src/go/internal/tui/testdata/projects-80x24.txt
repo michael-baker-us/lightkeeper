@@ -1,0 +1,24 @@
+ ◐ LIGHTKEEPER   4 projects                                      DEMO  16:00:00
+╭─ Projects · All 4 [by folder] ───────────────── priority↑  updated 16:00:00 ─╮
+│   PROJECT                 BRANCH            STATUS         PORTS             │
+│   ▾ /Users/demo/Developer                                         4 projects │
+│ › gridlock                main              Clean          :5174             │
+│   postie                  main              Clean          :3000             │
+│   snowshift               feat/hollow-crown 3 changes      :5173             │
+│   wildlife                feat/terrain      Clean          :8080             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ /Users/demo/Developer/gridlock
+ main · 1 process · 412 MiB
+ 0 staged · 0 modified · 0 untracked · ↑0 ↓4 origin/main
+ a82f31c  2h ago · Dev · Improve project discovery
+
+
+
+
+
+
+
+
+ / find  F filter  s sort  S reverse  g group  ←→ fold
+ ↑↓ move  Enter ports  H hide  r refresh  R rescan
+ h show hidden  d Git details  Tab files  ? help  q quit

@@ -37,6 +37,7 @@ func TestQuickActions(t *testing.T) {
 	}
 	m = stack()
 	press("g")
+	press("G")
 	for _, key := range []string{"o", "y", "f"} {
 		if press(key) != nil || !strings.Contains(m.notice, "inside the group") {
 			t.Fatal("action on a group", key)

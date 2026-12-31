@@ -1,0 +1,335 @@
+package tui
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"lightkeeper/internal/model"
+	"lightkeeper/internal/project"
+	"lightkeeper/internal/transport"
+)
+
+var fileSorts = [...]string{"default", "name", "folder", "tool", "source"}
+var fileGroups = [...]string{"tool", "source", "none", "folder"}
+var fileFilters = [...]string{"All", "Detected", "Added"}
+
+type fileState struct {
+	items                              []project.DeveloperFile
+	rows                               []fileRow
+	index, count, filter, order, group int
+	descending, busy                   bool
+	query, search, err                 string
+	folds                              groupState
+}
+
+type fileRow struct {
+	project.DeveloperFile
+	group string
+	count int
+}
+
+func (r fileRow) header() bool { return r.count > 0 }
+
+type fileResult struct {
+	items []project.DeveloperFile
+	err   error
+}
+
+// Only look up paths on entry and explicit refresh. A demo must not probe
+// the real home folder or open its files.
+func (m *state) readFiles() tea.Cmd {
+	if m.files.busy {
+		return nil
+	}
+	m.files.busy = true
+	demo := m.sim != nil
+	return func() tea.Msg {
+		if demo {
+			return fileResult{items: []project.DeveloperFile{
+				{Path: "/Users/demo/Developer/Snowshift/.env.local", Added: true, Available: true},
+				{Path: "/Users/demo/.npmrc", Tool: "npm", Available: true},
+				{Path: "/opt/homebrew/etc/npmrc", Tool: "npm global", Available: true},
+				{Path: "/Users/demo/.gitconfig", Tool: "Git", Available: true},
+				{Path: "/Users/demo/.ssh/config", Tool: "SSH", Available: true},
+				{Path: "/Users/demo/.zshrc", Tool: "Zsh", Available: true},
+			}}
+		}
+		dir := transport.Home()
+		if err := transport.ValidateHome(dir); err != nil {
+			return fileResult{err: err}
+		}
+		items, err := project.DeveloperFiles(dir)
+		return fileResult{items, err}
+	}
+}
+
+func fileKey(f project.DeveloperFile, field string) string {
+	switch field {
+	case "folder":
+		return filepath.Dir(f.Path)
+	case "name":
+		return filepath.Base(f.Path)
+	case "tool":
+		if f.Added {
+			return "Added"
+		}
+		return f.Tool
+	case "source":
+		if f.Added {
+			return "Added"
+		}
+		return "Detected"
+	}
+	return ""
+}
+
+func (f fileState) foldKey(id string) string { return fileGroups[f.group] + "\x00" + id }
+func (f fileState) open(id string) bool      { return f.folds.open(f.foldKey(id)) }
+func (f fileState) selected() fileRow {
+	if f.index < len(f.rows) {
+		return f.rows[f.index]
+	}
+	return fileRow{}
+}
+func (f *fileState) rebuild() {
+	prior := f.selected()
+	field, grouping, filter := fileSorts[f.order], fileGroups[f.group], fileFilters[f.filter]
+	q := strings.ToLower(strings.TrimSpace(f.search))
+	rows := make([]fileRow, 0, len(f.items))
+	for _, item := range f.items {
+		if filter != "All" && fileKey(item, "source") != filter {
+			continue
+		}
+		if q != "" && !strings.Contains(strings.ToLower(item.Path), q) && !strings.Contains(strings.ToLower(fileKey(item, "tool")), q) {
+			continue
+		}
+		rows = append(rows, fileRow{DeveloperFile: item, group: fileKey(item, grouping)})
+	}
+	f.count = len(rows)
+	if field != "default" {
+		slices.SortFunc(rows, func(a, b fileRow) int {
+			if order := compareText(fileKey(a.DeveloperFile, field), fileKey(b.DeveloperFile, field)); order != 0 {
+				return order
+			}
+			return cmp.Or(compareText(filepath.Base(a.Path), filepath.Base(b.Path)), strings.Compare(a.Path, b.Path))
+		})
+	}
+	if f.descending {
+		slices.Reverse(rows)
+	}
+	if grouping == "none" {
+		f.rows = rows
+	} else {
+		groups := make(map[string][]fileRow)
+		var ids []string
+		for _, r := range rows {
+			if len(groups[r.group]) == 0 {
+				ids = append(ids, r.group)
+			}
+			groups[r.group] = append(groups[r.group], r)
+		}
+		// As on Mac, use the leading file's sort value, then the heading.
+		slices.SortFunc(ids, func(a, b string) int {
+			if f.descending {
+				a, b = b, a
+			}
+			return cmp.Or(compareText(fileKey(groups[a][0].DeveloperFile, field), fileKey(groups[b][0].DeveloperFile, field)), compareText(a, b))
+		})
+		f.rows = make([]fileRow, 0, len(rows)+len(ids))
+		for _, id := range ids {
+			f.rows = append(f.rows, fileRow{group: id, count: len(groups[id])})
+			if f.open(id) {
+				f.rows = append(f.rows, groups[id]...)
+			}
+		}
+	}
+	f.index = min(f.index, max(0, len(f.rows)-1))
+	for i, row := range f.rows {
+		if row.header() && prior.Path != "" && fileKey(prior.DeveloperFile, grouping) == row.group {
+			f.index = i
+		}
+		if prior.Path != "" && row.Path == prior.Path || row.header() && row.group == prior.group && prior.header() {
+			f.index = i
+			break
+		}
+	}
+}
+
+func (m *state) fileKey(key string) tea.Cmd {
+	f := &m.files
+	r := f.selected()
+	switch key {
+	case "q":
+		return tea.Quit
+	case "esc":
+		if f.query == "" && f.filter == 0 {
+			return m.openTab(portsTab)
+		}
+		f.query, f.search, f.filter = "", "", 0
+	case "up", "k", "down", "j":
+		if n := len(f.rows); n > 0 {
+			delta := 1
+			if key == "up" || key == "k" {
+				delta = -1
+			}
+			f.index = (f.index + delta + n) % n
+		}
+		return nil
+	case "r":
+		return m.readFiles()
+	case "s":
+		f.order = (f.order + 1) % len(fileSorts)
+	case "S":
+		f.descending = !f.descending
+	case "F":
+		f.filter = (f.filter + 1) % len(fileFilters)
+	case "g":
+		f.group = (f.group + 1) % len(fileGroups)
+	case "enter", "left", "right", "f", "y":
+		if r.header() && (key == "enter" || key == "right") || key == "left" && r.group != "" {
+			f.folds.set(f.foldKey(r.group), key != "left" && (key == "right" || !f.open(r.group)))
+		} else if r.Path != "" && (key == "enter" || key == "f" || key == "y") {
+			if m.sim != nil {
+				m.feedback("Demo · file actions disabled")
+				return nil
+			}
+			if key == "enter" && m.readOnly {
+				m.feedback("Read only · editing disabled")
+				return nil
+			}
+			if key != "y" && !r.Available {
+				m.feedback("File unavailable · r refreshes")
+				return nil
+			}
+			return fileAction(m.ctx, r.Path, key)
+		} else {
+			return nil
+		}
+	default:
+		return nil
+	}
+	f.rebuild()
+	if key == "F" && f.filter != 0 {
+		m.revealMatches()
+	}
+	return nil
+}
+
+func fileAction(ctx context.Context, path, key string) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		defer cancel()
+		if key == "y" {
+			cmd := exec.CommandContext(ctx, "/usr/bin/pbcopy")
+			cmd.Stdin = strings.NewReader(path)
+			if cmd.Run() != nil {
+				return actionResult("Could not copy path")
+			}
+			return actionResult("Copied path")
+		}
+		info, err := os.Stat(path)
+		if !filepath.IsAbs(path) || err != nil || !info.Mode().IsRegular() {
+			return actionResult("File unavailable · r refreshes")
+		}
+		// -t explicitly selects the text editor, even for a shell script.
+		flag := "-t"
+		if key == "f" {
+			flag = "-R"
+		}
+		if exec.CommandContext(ctx, "/usr/bin/open", flag, path).Run() != nil {
+			return actionResult("Could not open file")
+		}
+		return actionResult("Opened file")
+	}
+}
+
+func (m *state) fileLines() []string {
+	f, w := &m.files, m.w
+	order := fileSorts[f.order] + sortArrow(f.descending)
+	status := ""
+	if f.busy {
+		status = "Checking…"
+	}
+	base := fmt.Sprintf("Files · %s %d", filterLabel(fileFilters[f.filter]), f.count)
+	lines := []string{m.viewTop(base, fileGroups[f.group], f.search, order, status)}
+	name := min(28, (w-6)/3)
+	lines = append(lines, m.box(m.c("  "+pad("FILE", name)+pad("TOOL", 14)+"PATH", dim), w))
+	n := max(1, m.h-9)
+	start := min(max(0, f.index-n/2), max(0, len(f.rows)-n))
+	for i := start; i < min(start+n, len(f.rows)); i++ {
+		r := f.rows[i]
+		mark, back := "  ", bg
+		if i == f.index {
+			mark, back = "› ", sel
+		}
+		if r.header() {
+			arrow := "▾ "
+			if !f.open(r.group) {
+				arrow = "▸ "
+			}
+			count := fmt.Sprintf(" %d file", r.count)
+			if r.count != 1 {
+				count += "s"
+			}
+			lines = append(lines, m.box(m.paint.style(mark+arrow+pad(model.Clean(r.group), w-8-width(count))+count, cyan, back, true), w))
+			continue
+		}
+		source, col := fileKey(r.DeveloperFile, "tool"), dim
+		if r.Added {
+			col = mint
+		}
+		if !r.Available {
+			source, col = "Unavailable", gold
+		}
+		cell := m.paint.style(mark, cyan, back, true) + m.paint.style(pad(model.Clean(filepath.Base(r.Path)), name-1)+" ", fg, back, i == f.index)
+		cell += m.paint.style(pad(source, 14), col, back, false) + m.paint.style(pad(model.Clean(r.Path), w-name-20), dim, back, false)
+		lines = append(lines, m.box(cell, w))
+	}
+	if len(f.rows) == 0 {
+		text := "No files · lightkeeper files add PATH"
+		if f.search != "" || f.filter != 0 {
+			text = "No matching files · Esc clears filters"
+		}
+		if f.busy {
+			text = "Checking files…"
+		}
+		lines = append(lines, m.box(m.c(text, dim), w))
+	}
+	lines = append(lines, m.bottom(w))
+	selected := f.selected()
+	info := selected.Path
+	actions := " ↑↓ move  Enter edit  f Finder  y copy path"
+	if m.readOnly {
+		actions = " ↑↓ move  f Finder  y copy path"
+	}
+	if m.sim != nil {
+		actions = " ↑↓ move  Demo · file actions disabled"
+	}
+	if !selected.Available && selected.Path != "" && m.sim == nil {
+		actions = " Unavailable · y copy path"
+	}
+	if selected.Path == "" {
+		actions = " r refresh   lightkeeper files add PATH"
+	}
+	if selected.header() {
+		info = selected.group
+		actions = " ↑↓ move  Enter fold  ← collapse  → expand"
+	}
+	lines = append(lines, m.c(" "+model.Clean(info), fg))
+	note := " / find  F filter  s sort  S reverse  g group"
+	if f.err != "" {
+		note = " " + f.err
+	} else if m.notice != "" && m.now.Before(m.until) {
+		note = " " + m.notice
+	}
+	return m.listFooter(lines, note, actions, " r refresh  Tab ports  ? help  q quit")
+}

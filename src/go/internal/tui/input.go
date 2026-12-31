@@ -83,20 +83,19 @@ func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
 		return tea.Quit
 	}
 	m.notice = ""
-	if m.work.active || (key == "tab" && (m.mode == "" || m.mode == "detail")) {
-		if m.s.Schema == 0 {
-			return nil
-		}
-		m.clear()
+	if cmd, handled := m.navigate(key, k.Text); handled {
+		return cmd
+	}
+	switch m.tab {
+	case projectsTab:
 		return m.workspaceKey(key)
+	case filesTab:
+		return m.fileKey(key)
 	}
 	if key == "esc" {
-		if m.mode == "find" {
-			m.clear()
-			m.filter()
-			m.selectRow(m.prior)
-		} else if m.mode == "" {
+		if m.mode == "" {
 			m.query = ""
+			m.filterIndex = 0
 			m.filter()
 		} else {
 			m.clear()
@@ -110,15 +109,9 @@ func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
 		m.clear()
 		return nil
 	}
-	if m.mode == "find" || m.mode == "lease" || m.mode == "at" {
+	if m.mode == "lease" || m.mode == "at" {
 		switch key {
 		case "enter":
-			if m.mode == "find" {
-				m.query = m.input
-				m.clear()
-				m.filter()
-				return nil
-			}
 			if m.draft.Deadline != nil && !m.draft.Deadline.After(m.now) {
 				d, err := model.Curfew(m.now, m.input)
 				if err == nil {
@@ -145,9 +138,6 @@ func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
 				m.input += model.Clean(k.Text)
 			}
 		}
-		if m.mode == "find" {
-			m.filter()
-		}
 		if m.mode == "at" {
 			m.draft.Deadline = nil
 			if d, e := model.Curfew(m.now, m.input); e == nil {
@@ -160,14 +150,8 @@ func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
 	if key == "q" {
 		return tea.Quit
 	}
-	if m.mode == "help" {
-		m.clear()
-		return nil
-	}
 	cur := m.sel()
 	switch key {
-	case "?":
-		m.mode = "help"
 	case " ":
 		m.frozen = !m.frozen
 	case "m":
@@ -177,6 +161,9 @@ func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
 	case "h":
 		m.clear()
 		m.hideProtected = !m.hideProtected
+		if !m.hideProtected || portFilters[m.filterIndex] == "Protected" {
+			m.filterIndex = 0
+		}
 		m.filter()
 	case "g":
 		m.clear()
@@ -190,13 +177,24 @@ func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
 		if cur.Group != nil {
 			m.fold(true)
 		}
-	case "s":
-		m.order = (m.order + 1) % 3
+	case "s", "S", "F":
+		m.clear()
+		switch key {
+		case "s":
+			m.order = (m.order + 1) % len(portSorts)
+		case "S":
+			m.descending = !m.descending
+		case "F":
+			n := len(portFilters)
+			if m.hideProtected {
+				n--
+			}
+			m.filterIndex = (m.filterIndex + 1) % n
+		}
 		m.filter()
-	case "/":
-		m.mode = "find"
-		m.input = m.query
-		m.prior = cur.key()
+		if key == "F" && m.filterIndex != 0 {
+			m.revealMatches()
+		}
 	case "up", "k", "down", "j":
 		if len(m.rows) > 0 {
 			delta := 1
@@ -207,7 +205,7 @@ func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
 		}
 	case "enter":
 		if cur.Group != nil {
-			m.fold(!m.expanded[cur.key()])
+			m.fold(!m.folds.open(cur.key()))
 		} else if m.mode == "detail" {
 			m.clear()
 		} else if cur.ID != "" {

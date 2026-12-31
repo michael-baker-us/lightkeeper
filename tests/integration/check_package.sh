@@ -6,6 +6,7 @@ trap 'rm -rf "$tmp"' EXIT
 ditto -x -k build/Lightkeeper.zip "$tmp"
 cd "$tmp/Lightkeeper"
 plutil -lint Lightkeeper.app/Contents/Info.plist
+codesign --verify --deep --strict Lightkeeper.app
 test -s Lightkeeper.app/Contents/Resources/Lightkeeper.icns
 test -x Lightkeeper.app/Contents/MacOS/Lightkeeper
 test -x Lightkeeper.app/Contents/Helpers/lightkeeper

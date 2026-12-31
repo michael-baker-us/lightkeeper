@@ -3,15 +3,18 @@ import SwiftUI
 struct Desktop: View {
   @EnvironmentObject var store: Store
   @State var selected: String?
-  @State private var query = ""
-  @State private var fileQuery = ""
-  @State private var filter = Filter.all
+  @State var navigation = WorkspaceNavigation()
+  private var search: Binding<String> {
+    $navigation[dynamicMember: WorkspaceNavigation.search(store.desktopSection)]
+  }
   @State var showingView = false
   @State private var showDetail = false
   var body: some View {
-    let listeners = store.rows
-    let rows = filter.matching(listeners, query: query)
-    let list = store.display.items(rows) { store.groupExpansion[.ports, $0] }
+    let listeners = store.desktopSection == .ports ? store.rows : []
+    let matches = Filter.all.matching(listeners, query: navigation.portQuery)
+    let filter = navigation.portFilter
+    let rows = filter == .all ? matches : matches.filter { filter.allows($0.target) }
+    let list = rows.isEmpty ? [] : store.display.items(rows) { store.groupExpansion[.ports, $0] }
     let active =
       list.first { $0.id == selected }
       ?? list.first { item in
@@ -20,12 +23,15 @@ struct Desktop: View {
       } ?? list.first
     VStack(spacing: 0) {
       if store.desktopSection == .files {
-        FileList(library: store.files, query: $fileQuery, showingView: $showingView, compact: false)
+        FileList(library: store.files, query: $navigation.fileQuery, showingView: $showingView,
+          compact: false, filter: $navigation.fileFilter)
       } else if store.desktopSection == .projects {
-        WorkspaceList(query: query, compact: false, showingView: $showingView) { row in
+        WorkspaceList(query: $navigation.projectQuery, compact: false, showingView: $showingView, inspect: { row in
           store.inspectionRequest = row.id
-        }
+        }, expanded: $navigation.selectedProject, filter: $navigation.projectFilter)
       } else {
+        ListenerToolbar(filter: $navigation.portFilter, showingView: $showingView,
+          query: navigation.portQuery, matches: matches, items: list)
         GeometryReader { g in
           let wide = g.size.width >= 810
           HStack(spacing: 0) {
@@ -54,10 +60,11 @@ struct Desktop: View {
           }
         }
       }
-      Divider()
       if store.desktopSection == .files {
+        Divider()
         FileFooter { Text("Right-click a file for more actions") }
-      } else {
+      } else if store.desktopSection == .ports {
+        Divider()
         Health {
           let count = Set(rows.map(\.port)).count
           Text("\(count) port\(count == 1 ? "" : "s")").monospacedDigit()
@@ -75,15 +82,17 @@ struct Desktop: View {
           .frame(width: 178)
       }
     }
-    .searchable(text: store.desktopSection == .files ? $fileQuery : $query, prompt: store.desktopSection.searchPrompt)
-      .onChange(of: list.map(\.id), initial: true) { selected = active?.id }
+    .searchable(text: search, prompt: store.desktopSection.searchPrompt)
+      .onChange(of: list.map(\.id), initial: true) {
+        if store.desktopSection == .ports { selected = active?.id }
+      }
       .onChange(of: store.inspectionRequest, initial: true) {
         guard let id = store.inspectionRequest else { return }
         store.inspectionRequest = nil
         store.desktopSection = .ports
-        guard let row = listeners.first(where: { $0.id == id }) else { return }
-        if !row.matches(query) { query = "" }
-        if !filter.allows(row.target) { filter = .all }
+        guard let row = store.rows.first(where: { $0.id == id }) else { return }
+        if !row.matches(navigation.portQuery) { navigation.portQuery = "" }
+        if !filter.allows(row.target) { navigation.portFilter = .all }
         if store.display.grouped { store.groupExpansion[.ports, row.groupID] = true }
         selected = id
         showDetail = true
@@ -99,17 +108,6 @@ struct Desktop: View {
       !($0 == .rss && room < 550 || $0 == .process && room < 470)
     }
     return VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 12) {
-        ListenerFilters(filter: $filter)
-        Spacer(minLength: 0)
-        ProtectedVisibility(filter: $filter)
-        ViewButton(showing: $showingView)
-      }.padding(.trailing, 6)
-      if showingView {
-        ViewOptions(items: list)
-          .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 8)
-      }
-      Divider()
       HStack(spacing: 6) {
         ForEach(columns, id: \.self) { c in
           Button {
@@ -129,13 +127,13 @@ struct Desktop: View {
           }.buttonStyle(.plain)
           .accessibilityValue(column == c ? (ascending ? "Ascending" : "Descending") : "")
         }
-      }.font(Panel.control).foregroundStyle(Color.detail).padding(.horizontal, 8)
-      Divider().padding(.bottom, 3)
+      }.font(Panel.control).foregroundStyle(Color.detail).padding(.horizontal, 14)
+      Divider()
       if empty {
         Empty()
         Spacer()
       } else if list.isEmpty {
-        NoMatches(query: $query, filter: $filter)
+        NoMatches(query: $navigation.portQuery, filter: $navigation.portFilter)
         Spacer()
       } else {
         ScrollViewReader { proxy in
@@ -149,11 +147,11 @@ struct Desktop: View {
                     if let row = item.listener {
                       listenerRow(
                         row, child: item.parent != nil, columns: columns, processWidth: processWidth
-                      ).foregroundStyle(Color.primary).padding(.horizontal, 8)
+                      ).foregroundStyle(Color.primary).padding(.horizontal, 10)
                         .background(
                           selected == item.id ? Color.brand.opacity(0.13)
                             : index.isMultiple(of: 2) ? Color.clear : Color.primary.opacity(0.035),
-                          in: Panel.shape)
+                          in: Panel.shape).padding(.horizontal, 4)
                     } else {
                       GroupRow(item: item, open: store.groupExpansion[.ports, item.id],
                         memoryColumn: columns.contains(.rss), selected: selected == item.id)
@@ -180,6 +178,7 @@ struct Desktop: View {
             }
             .onKeyPress("h") {
               store.display.showProtected.toggle()
+              if store.display.showProtected || navigation.portFilter == .protected { navigation.portFilter = .all }
               return .handled
             }
             .onMoveCommand { dir in
@@ -206,7 +205,7 @@ struct Desktop: View {
           return .handled
         }
       }
-    }.padding(.horizontal, 10).padding(.top, 10).frame(
+    }.frame(
       maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 

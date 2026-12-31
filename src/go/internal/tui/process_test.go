@@ -11,6 +11,7 @@ func TestFullProcessToggle(t *testing.T) {
 	m := stack()
 	press := func(key rune) { m.Update(tea.KeyPressMsg{Code: key, Text: string(key)}) }
 	press('g')
+	m.fold(false)
 	m.fold(true)
 	press('j')
 	key := m.sel().key()

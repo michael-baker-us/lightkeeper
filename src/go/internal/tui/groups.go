@@ -66,8 +66,10 @@ func (r Row) Memory() string {
 
 // GroupedRows groups only matching listeners. Both summaries and their members
 // use the active sort. A worktree with a single match stays a normal listener.
-func GroupedRows(s model.Snapshot, query string, order int) []Row {
-	rows := Rows(s, query, order)
+func GroupedRows(s model.Snapshot) []Row { return portView{}.groups(s, "") }
+
+func (v portView) groups(s model.Snapshot, query string) []Row {
+	rows := v.rows(s, query)
 	buckets := make(map[string][]Row)
 	for _, r := range rows {
 		key := r.groupKey()
@@ -128,15 +130,15 @@ func GroupedRows(s model.Snapshot, query string, order int) []Row {
 		header.Port = g.Ports[0]
 		result = append(result, header)
 	}
-	sortRows(result, order)
+	v.sortRows(result)
 	return result
 }
 
 func (m *state) groupedRows(query string) []Row {
 	var rows []Row
-	for _, r := range GroupedRows(m.list, query, m.order) {
+	for _, r := range m.portView.groups(m.list, query) {
 		rows = append(rows, r)
-		if r.Group != nil && m.expanded[r.key()] {
+		if r.Group != nil && m.folds.open(r.key()) {
 			rows = append(rows, r.Group.Members...)
 		}
 	}
@@ -149,14 +151,7 @@ func (m *state) fold(open bool) {
 		return
 	}
 	m.clear()
-	if m.expanded == nil {
-		m.expanded = make(map[string]bool)
-	}
-	if open {
-		m.expanded[r.groupKey()] = true
-	} else {
-		delete(m.expanded, r.groupKey())
-	}
+	m.folds.set(r.groupKey(), open)
 	m.filter()
 }
 
@@ -181,14 +176,23 @@ func (m *state) groupPanel(r Row, budget int) []string {
 		info("Source", path, fg),
 		info("Ports", g.PortList(), mint),
 		info("Processes", fmt.Sprintf("%d total · %d timed · %d protected", g.Processes, g.Timed, g.Protected), fg),
-		info("Next stop", next, tone(r)),
+		info("Next stop", next, m.tone(r)),
 		m.bottom(w),
 	}
 }
 
 func (r Row) stopLabel(now time.Time) string {
-	if r.Group != nil && r.Schedule.Deadline != nil {
-		return "Next " + model.Left(r.Schedule.Deadline.Sub(now))
+	label := r.Label(now)
+	if r.dueSoon(now) {
+		remaining := r.Schedule.Deadline.Sub(now)
+		if remaining <= 0 {
+			return "Due"
+		}
+		seconds := int((remaining + time.Second - 1) / time.Second)
+		label = fmt.Sprintf("%d:%02d left", seconds/60, seconds%60)
 	}
-	return r.Label(now)
+	if r.Group != nil && r.Schedule.Deadline != nil {
+		return "Next " + strings.TrimSuffix(label, " left")
+	}
+	return label
 }

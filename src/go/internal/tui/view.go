@@ -25,25 +25,6 @@ func (m *state) scopeFits() bool {
 }
 
 func (m *state) footer() []string {
-	if m.mode == "help" {
-		keys := " j/k ↑↓ select   / search   s sort"
-		if m.sim == nil {
-			keys += "   m mode"
-		}
-		actions := " l lease   c curfew   r release   x stop"
-		if !m.writable() {
-			actions = " Read only · m to enable live controls"
-		}
-		return []string{
-			m.c(keys, cyan),
-			m.c(" g group   p full names   Enter open   ← fold", cyan),
-			m.c(" h toggle protected   * network binding", cyan),
-			m.c(" o browser   y copy URL/address   f Finder", cyan),
-			m.c(actions, cyan),
-			m.c(" Tab projects", cyan),
-			m.c(" Space freeze RSS   Esc back   q quit", dim),
-		}
-	}
 	if m.mode == "find" {
 		return []string{m.badge("Find", purple) + " " + m.input + "▏", m.c(" Enter keep   Esc restore", dim)}
 	}
@@ -82,7 +63,7 @@ func (m *state) footer() []string {
 	col := mint
 	if t := m.sel(); t.Group != nil {
 		note = "Enter expand · select a port for details"
-		if m.expanded[t.key()] {
+		if m.folds.open(t.key()) {
 			note = "Enter collapse · ↓ select a port"
 		}
 	} else if t.child {
@@ -128,7 +109,7 @@ func (m *state) footer() []string {
 	if m.hideProtected {
 		protectionLabel = "show protected"
 	}
-	actions := [][2]string{{"↑↓", move}, {"Tab", "views"}, {"/", "find"}, {"s", "sort"}, {"g", groupLabel}, {"p", processLabel}, {"h", protectionLabel}}
+	actions := [][2]string{{"↑↓", move}, {"Tab", "projects"}, {"/", "find"}, {"F", "filter"}, {"s", "sort"}, {"S", "reverse"}, {"g", groupLabel}, {"p", processLabel}, {"h", protectionLabel}}
 	if m.sim == nil && !m.busy {
 		mode := "live"
 		if m.writable() {
@@ -138,7 +119,7 @@ func (m *state) footer() []string {
 		}
 		actions = append(actions, [2]string{"m", mode})
 	}
-	if m.sel().ID != "" && m.writable() {
+	if m.sel().ID != "" && m.sel().Protected == nil && m.writable() {
 		actions = append(actions, [2]string{"l", "lease"}, [2]string{"c", "curfew"}, [2]string{"r", "release"}, [2]string{"x", "stop"})
 	}
 	actions = append(actions, [2]string{"?", "help"}, [2]string{"q", "quit"})
@@ -157,20 +138,80 @@ func (m *state) footer() []string {
 	return append(out, keys)
 }
 
+func (m *state) listFooter(lines []string, note, commands, back string) []string {
+	lines = lines[:min(len(lines), m.h-4)]
+	for len(lines) < m.h-4 {
+		lines = append(lines, "")
+	}
+	if m.mode == "find" {
+		return append(append(lines, ""), m.footer()...)
+	}
+	return append(lines, m.c(note, dim), m.c(commands, cyan), m.c(back, cyan))
+}
+
+func (m *state) helpLines() []string {
+	keys := []string{
+		" Tab / Shift+Tab   next / previous view",
+		" ↑↓ j/k move   / find   F filter",
+		" s sort   S direction   g group   G fold all",
+		" ← collapse   → expand   Enter open",
+	}
+	title := "Ports"
+	switch m.tab {
+	case projectsTab:
+		title = "Projects"
+		keys = append(keys, " d Git details   h hidden   H hide/unhide", " r refresh   R rescan   Enter show ports", " f Finder   t Terminal   v VS Code")
+	case filesTab:
+		title = "Files"
+		keys = append(keys, " r refresh   f Finder   y copy path", " lightkeeper files add PATH", " lightkeeper files remove PATH")
+	default:
+		keys = append(keys, " h protected   p full names   * network", " o browser   y copy URL/address   f Finder")
+		if m.sim != nil {
+			keys[0] = " Tab / Shift+Tab views   Space freeze RSS"
+		}
+		actions := " l lease   c curfew   r release   x stop"
+		if !m.writable() {
+			actions = " Read only · m to enable live controls"
+		}
+		keys = append(keys, actions)
+		if m.sim == nil {
+			keys[0] = " Tab views   m live/read only   Space freeze"
+		}
+	}
+	keys = append(keys, " Esc back   q quit")
+	lines := []string{m.c(" "+title+" · Shortcuts", purple)}
+	for _, line := range keys {
+		lines = append(lines, m.c(line, cyan))
+	}
+	return lines
+}
+
+func countLabel(n int, noun string) string {
+	if n != 1 {
+		noun += "s"
+	}
+	return fmt.Sprintf("  %d %s", n, noun)
+}
+
 func (m *state) render() string {
 	w, h := m.w, m.h
 	if w < 46 || h < 10 {
 		return strings.TrimSpace(pad("q quits · Resize to 60×20", max(0, w)))
 	}
-	count, timed, rss := m.list.Stats()
-	head := m.badge("◐ LIGHTKEEPER", purple) + fmt.Sprintf("  %d port", count)
-	if count != 1 {
-		head += "s"
-	}
-	if w >= 66 {
-		head += m.c("  /  ", line) + m.c(fmt.Sprintf("%.2f GiB", float64(rss)/(1<<30)), mint) + m.c("  /  ", line) + m.c(fmt.Sprintf("%d timed", timed), cyan)
-	} else if w >= 55 {
-		head += fmt.Sprintf(" · %d timed", timed)
+	head := m.badge("◐ LIGHTKEEPER", purple)
+	switch m.tab {
+	case filesTab:
+		head += countLabel(m.files.count, "file")
+	case projectsTab:
+		head += countLabel(m.work.count, "project")
+	case portsTab:
+		count, timed, rss := m.list.Stats()
+		head += countLabel(count, "port")
+		if w >= 70 {
+			head += m.c("  /  ", line) + m.c(fmt.Sprintf("%.2f GiB", float64(rss)/(1<<30)), mint) + m.c("  /  ", line) + m.c(fmt.Sprintf("%d scheduled", timed), cyan)
+		} else if w >= 59 {
+			head += fmt.Sprintf(" · %d scheduled", timed)
+		}
 	}
 	status := m.status
 	if status == "LIVE" && m.readOnly {
@@ -187,7 +228,11 @@ func (m *state) render() string {
 		col = gold
 	}
 	lines := []string{m.span(head, m.paint.style(" "+status+" ", col, sel, true)+m.c(m.now.Format(" 15:04:05 "), dim), w)}
-	if m.work.active {
+	if m.mode == "help" {
+		lines = append(lines, m.helpLines()...)
+	} else if m.tab == filesTab {
+		lines = append(lines, m.fileLines()...)
+	} else if m.tab == projectsTab {
 		lines = append(lines, m.workspaceLines()...)
 	} else {
 		footer := m.footer()

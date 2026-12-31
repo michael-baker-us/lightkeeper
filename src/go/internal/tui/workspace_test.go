@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,14 +22,21 @@ func TestWorkspaceNavigation(t *testing.T) {
 		}
 	}
 	press(tea.KeyTab)
+	if len(m.work.rows) != 5 || m.work.rows[0].group != "/Users/demo/Developer" || m.work.rows[0].count != 4 || m.work.index != 1 {
+		t.Fatal(m.render())
+	}
 	if !strings.Contains(m.render(), "Projects") || !strings.Contains(m.render(), "snowshift") {
 		t.Fatal(m.render())
 	}
-	if !strings.Contains(m.render(), "↓4 origin/main") || !strings.Contains(m.render(), "3 changes") || !strings.Contains(m.render(), "Tab ports") {
+	if !strings.Contains(m.render(), "↓4 origin/main") || !strings.Contains(m.render(), "3 changes") || !strings.Contains(m.render(), "Tab files") {
 		t.Fatal(m.render())
 	}
 	press(tea.KeyTab)
-	if m.work.active || !strings.Contains(m.render(), "Listeners") {
+	if m.tab != filesTab || !strings.Contains(m.render(), "Files") {
+		t.Fatal(m.render())
+	}
+	press(tea.KeyTab)
+	if m.tab == projectsTab || !strings.Contains(m.render(), "Ports · All") {
 		t.Fatal(m.render())
 	}
 	press(tea.KeyTab)
@@ -50,7 +58,7 @@ func TestWorkspaceNavigation(t *testing.T) {
 		t.Fatal("project targeted")
 	}
 	press(tea.KeyEnter)
-	if m.work.active || m.sel().Port != 4100 {
+	if m.tab == projectsTab || m.sel().Port != 4100 {
 		t.Fatal(m.render())
 	}
 }
@@ -67,21 +75,22 @@ func TestWorkspaceHideReveal(t *testing.T) {
 	project := m.work.items[0]
 	n := len(m.work.rows)
 	key("H")
-	if len(m.work.rows) != n-1 || m.work.rows[0].Path == project.Path {
+	if len(m.work.rows) != n-1 || m.work.rows[m.work.index].Path == project.Path {
 		t.Fatal("not hidden")
 	}
+	key("tab")
 	key("tab")
 	key("tab")
 	if len(m.work.rows) != n-1 {
 		t.Fatal("Projects lost visibility setting")
 	}
 	key("h")
-	if len(m.work.rows) != n || !m.work.rows[0].Hidden {
+	if len(m.work.rows) != n || !m.work.rows[m.work.index].Hidden || m.work.rows[m.work.index].Path != project.Path {
 		t.Fatal("not revealed")
 	}
 	key("H")
 	key("h")
-	if len(m.work.rows) != n || m.work.rows[0].Hidden || m.hideProtected {
+	if len(m.work.rows) != n || m.work.rows[m.work.index].Hidden || m.hideProtected {
 		t.Fatal("not restored")
 	}
 }
@@ -89,7 +98,8 @@ func TestWorkspaceHideReveal(t *testing.T) {
 func TestProjectViewControls(t *testing.T) {
 	m := stack()
 	w := &m.work
-	w.active = true
+	w.view.group = slices.Index(projectGroups[:], "none")
+	m.tab = projectsTab
 	a := project.Project{Name: "api", Path: "/a/team/api", Branch: "main", Pinned: true}
 	b := project.Project{Name: "web", Path: "/a/team/web", Branch: "main", Ports: []int{80, 81}, RSS: model.Ptr(uint64(5))}
 	c := project.Project{Name: "web", Path: "/b/team/web", Ports: []int{3000}, RSS: model.Ptr(uint64(10))}
@@ -114,16 +124,16 @@ func TestProjectViewControls(t *testing.T) {
 		t.Fatal(w.rows, w.index)
 	}
 	press("g")
-	if len(w.rows) != 5 || w.rows[0].group != "/a/team" || w.rows[0].count != 2 || w.rows[3].group != "/b/team" || w.rows[w.index].Path != b.Path {
+	if len(w.rows) != 5 || w.rows[0].group != "/b/team" || w.rows[0].count != 1 || w.rows[2].group != "/a/team" || w.rows[2].count != 2 || w.rows[w.index].Path != b.Path {
 		t.Fatal(w.rows)
 	}
 	press("left")
 	press("f")
-	if w.index != 0 || len(w.rows) != 3 || w.count != 3 || len(w.hiddenFolders) != 0 {
+	if w.index != 2 || len(w.rows) != 3 || w.count != 3 || len(w.hiddenFolders) != 0 {
 		t.Fatal(w.rows)
 	}
 	press("enter")
-	if len(w.rows) != 5 || w.index != 0 {
+	if len(w.rows) != 5 || w.index != 2 {
 		t.Fatal(w.rows)
 	}
 	press("down")
@@ -142,7 +152,7 @@ func TestProjectViewControls(t *testing.T) {
 		}
 	}
 	press("g")
-	if w.rows[0].title() != "Running" || w.rows[0].count != 2 {
+	if w.rows[0].title() != "Idle" || w.rows[2].title() != "Running" || w.rows[2].count != 2 {
 		t.Fatal(w.rows)
 	}
 	press("g")
@@ -163,18 +173,18 @@ func TestHideFolderHeader(t *testing.T) {
 	m := stack()
 	m.ctx = context.Background()
 	press := func(key string) {
-		if cmd := m.workspaceKey(key); cmd != nil {
+		if cmd := m.key(tea.KeyPressMsg{Text: key}); cmd != nil {
 			m.Update(cmd())
 		}
 	}
 	press("tab")
 	press("H") // a project remains independently hidden
-	press("g")
 	press("left")
 	press("H")
 	if len(m.work.rows) != 0 || len(m.work.hiddenFolders) != 1 {
 		t.Fatal(m.work.rows)
 	}
+	press("tab")
 	press("tab")
 	press("tab")
 	if len(m.work.rows) != 0 {
@@ -196,6 +206,7 @@ func TestHideFolderHeader(t *testing.T) {
 		t.Fatal(m.work.rows)
 	}
 	press("g")
+	press("left")
 	press("H")
 	if len(m.work.hiddenFolders) != 0 {
 		t.Fatal("hid activity group")
@@ -205,7 +216,8 @@ func TestHideFolderHeader(t *testing.T) {
 func TestProjectGitControls(t *testing.T) {
 	m := stack()
 	w := &m.work
-	w.active = true
+	w.view.group = slices.Index(projectGroups[:], "none")
+	m.tab = projectsTab
 	w.replace([]project.Project{
 		{Name: "local", Path: "/local", Ports: []int{1234}},
 		{Name: "pending", Path: "/pending", Git: &project.Status{Pending: true}},
@@ -228,6 +240,11 @@ func TestProjectGitControls(t *testing.T) {
 	for range len(projectGroups) - 1 {
 		m.workspaceKey("g")
 	}
+	if w.rows[0].title() != "Changed" || w.rows[2].title() != "Conflicts" {
+		t.Fatal("sort groups by changes", w.rows)
+	}
+	w.view.order, w.view.descending = 0, false
+	w.rebuild()
 	for i, title := range gitGroups {
 		if w.rows[2*i].title() != title {
 			t.Fatal(w.rows)
@@ -254,7 +271,7 @@ func TestProjectGitControls(t *testing.T) {
 func TestGitInspection(t *testing.T) {
 	m := stack()
 	m.ctx = context.Background()
-	m.Update(m.workspaceKey("tab")())
+	m.Update(m.openTab(projectsTab)())
 	m.workspaceKey("down")
 	m.workspaceKey("down")
 	if cmd := m.workspaceKey("d"); cmd != nil {
@@ -273,7 +290,7 @@ func TestGitInspection(t *testing.T) {
 		t.Fatal(m.render())
 	}
 	m.workspaceKey("esc")
-	if !m.work.active || m.work.inspection.open || m.workspaceKey("d") != nil {
+	if m.tab != projectsTab || m.work.inspection.open || m.workspaceKey("d") != nil {
 		t.Fatal("did not reuse details")
 	}
 	m.workspaceKey("r")
@@ -283,6 +300,7 @@ func TestGitInspection(t *testing.T) {
 }
 func TestActivitySort(t *testing.T) {
 	w := workspaceState{}
+	w.view.group = slices.Index(projectGroups[:], "none")
 	for projectSorts[w.view.order] != "last activity" {
 		w.view.order++
 	}

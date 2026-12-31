@@ -2,9 +2,9 @@
 
 # Projects and Git
 
-Open **Projects** in the menu bar or desktop window, or press **Tab** in the [terminal dashboard](cli.md#project-keys). Select a project to see its branch, Git changes and listening ports. Select a listener to inspect it in **Ports**. You can also open the project folder in Finder, Terminal or VS Code.
+Open **Projects** in the menu bar or desktop window, or press **Tab** in the [terminal dashboard](cli.md#project-keys). Projects are grouped by parent folder by default. Select a project to see its branch, Git changes and listening ports. Select a listener to inspect it in **Ports**. You can also open the project folder in Finder, Terminal or VS Code.
 
-<img src="images/menu-projects.png" width="394" alt="Projects in the menu bar with filters for running, changed and pinned projects.">
+<img src="images/menu-projects.png" width="394" alt="Projects grouped by parent folder in the menu bar, with filters for running, changed and pinned projects.">
 
 | Filter | Projects shown |
 | --- | --- |
@@ -13,7 +13,7 @@ Open **Projects** in the menu bar or desktop window, or press **Tab** in the [te
 | Changed | Repositories with staged, modified, untracked or conflicted files |
 | Pinned | Bookmarked worktrees |
 
-Open **Projects → View** in the menu bar or desktop window. **Sort by** offers Priority (pinned, then running, then idle), Name, Folder, Branch, Ports (count), Memory, Changes (local Git change count) and Last activity (latest commit time). The arrow reverses the order. **Group by** offers Folder, Activity (running or idle), Branch, Git status and None. Folder groups use the complete parent path, so identically named folders stay separate. Click a heading to toggle one group. The double chevron expands or collapses all groups across Projects, Ports and Files in both Mac views for the session. Search and filters reveal matching rows. Each tab keeps its own sort and grouping choices.
+Open **Projects → View** in the menu bar or desktop window. **Sort by** offers Priority (pinned, then running, then idle), Name, Folder, Branch, Ports (count), Memory, Changes (local Git change count) and Last activity (latest commit time). The arrow reverses the order. Use **Group by** to switch from Folder to Activity (running or idle), Branch, Git status or None for a flat list. Folder groups use the complete parent path, so identically named folders stay separate. With Priority selected, groups use alphabetical order, running first for Activity, or conflicts first for Git status. Other sort fields order groups by the first project in each group. Missing values stay at the end. Click a heading to toggle one group. The double chevron expands or collapses all groups across Projects, Ports and Files in both Mac views for the session. Search and filters reveal matching rows. Each tab keeps its own sort and grouping choices.
 
 ## Inspect a repository
 

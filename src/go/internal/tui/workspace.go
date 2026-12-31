@@ -16,18 +16,19 @@ import (
 )
 
 type workspaceState struct {
-	inspection         *gitInspection
-	index, count       int
-	active, incomplete bool
-	view               projectView
-	rows               []workspaceRow
-	busy               bool
-	showHidden         bool
-	hiddenFolders      []string
-	items              []project.Project
-	hidden             []string
-	updated            time.Time
-	err                string
+	inspection    *gitInspection
+	index, count  int
+	incomplete    bool
+	query         string
+	view          projectView
+	rows          []workspaceRow
+	busy          bool
+	showHidden    bool
+	hiddenFolders []string
+	items         []project.Project
+	hidden        []string
+	updated       time.Time
+	err           string
 }
 type visibilityResult struct{ err error }
 type workspaceResult struct {
@@ -37,7 +38,7 @@ type workspaceResult struct {
 
 func (m *state) readWorkspace() tea.Cmd { return m.loadWorkspace(false) }
 func (m *state) loadWorkspace(rescan bool) tea.Cmd {
-	if m.work.busy || m.s.Schema == 0 {
+	if m.work.busy {
 		return nil
 	}
 	m.work.busy = true
@@ -61,9 +62,6 @@ func (m *state) workspaceKey(key string) tea.Cmd {
 		switch key {
 		case "esc", "d":
 			d.open = false
-		case "tab":
-			d.open = false
-			work.active = false
 		case "down", "j":
 			d.scroll(1, m.h)
 		case "up", "k":
@@ -86,9 +84,11 @@ func (m *state) workspaceKey(key string) tea.Cmd {
 		return tea.Quit
 	case "F":
 		work.view.filter = (work.view.filter + 1) % len(projectFilters)
-		work.view.closed = nil
-		work.index = 0
 		work.rebuild()
+		if work.view.filter != 0 {
+			m.revealMatches()
+		}
+		work.selectFirst()
 	case "s", "S", "g":
 		switch key {
 		case "s":
@@ -97,34 +97,41 @@ func (m *state) workspaceKey(key string) tea.Cmd {
 			work.view.descending = !work.view.descending
 		case "g":
 			work.view.group = (work.view.group + 1) % len(projectGroups)
-			work.view.closed = nil
 		}
 		work.replace(work.items)
 	case "left", "right":
-		if work.view.group != 0 && work.index < len(items) && (key == "left" || items[work.index].header()) {
+		if work.view.grouped() && work.index < len(items) && (key == "left" || items[work.index].header()) {
 			work.foldGroup(items[work.index].group, key == "left")
 		}
 	case "esc":
-		work.active = false
-	case "tab":
-		work.active = !work.active
-		work.index = 0
-		work.rebuild()
-		if work.active {
-			return m.readWorkspace()
+		if work.query != "" || work.view.filter != 0 {
+			work.query = ""
+			work.view.filter = 0
+			m.updateResults()
+		} else {
+			return m.openTab(portsTab)
 		}
 	case "h":
 		if work.busy {
 			return nil
 		}
 		work.showHidden = !work.showHidden
-		work.view.closed = nil
+		if work.showHidden {
+			work.view.filter = 0
+		}
 		work.rebuild()
-		work.index = 0
+		if work.showHidden {
+			m.revealMatches()
+		}
+		work.selectFirst()
 		if work.showHidden {
 			return m.readWorkspace()
 		}
 	case "H":
+		if m.readOnly {
+			m.feedback("Read only · visibility changes disabled")
+			return nil
+		}
 		if !work.busy && work.index < len(items) {
 			return m.toggleWorkspaceVisibility(items[work.index])
 		}
@@ -133,9 +140,13 @@ func (m *state) workspaceKey(key string) tea.Cmd {
 	case "r":
 		return m.readWorkspace()
 	case "up", "k":
-		work.index = max(0, work.index-1)
+		if len(items) > 0 {
+			work.index = (work.index + len(items) - 1) % len(items)
+		}
 	case "down", "j":
-		work.index = max(0, min(len(items)-1, work.index+1))
+		if len(items) > 0 {
+			work.index = (work.index + 1) % len(items)
+		}
 	case "enter", "t", "v", "f":
 		if work.index >= len(items) {
 			return nil
@@ -143,7 +154,7 @@ func (m *state) workspaceKey(key string) tea.Cmd {
 		row := items[work.index]
 		if row.header() {
 			if key == "enter" {
-				work.foldGroup(row.group, !work.view.closed[row.group])
+				work.foldGroup(row.group, work.view.open(row.group))
 			}
 			return nil
 		}
@@ -157,19 +168,18 @@ func (m *state) workspaceKey(key string) tea.Cmd {
 		}
 		// Match the actual worktree again in the current scan. Do not
 		// select a replacement listener by port number alone.
-		for _, r := range Rows(m.list, "", m.order) {
+		all := m.portView
+		all.filterIndex = 0
+		for _, r := range all.rows(m.list, "") {
 			if project.Root(r.Target) == dir {
 				m.query = ""
+				m.filterIndex = 0
 				if m.grouped {
-					if m.expanded == nil {
-						m.expanded = map[string]bool{}
-					}
-					m.expanded[r.groupKey()] = true
+					m.folds.set(r.groupKey(), true)
 				}
 				m.filter()
 				m.selectRow(r.key())
-				work.active = false
-				return nil
+				return m.openTab(portsTab)
 			}
 		}
 		m.feedback("No visible ports in this project")
@@ -259,28 +269,18 @@ func (m *state) workspaceLines() []string {
 	}
 	items := work.rows
 	filter := projectFilters[work.view.filter]
-	title := fmt.Sprintf("Projects · %s %d", filter, work.count)
-	dir := "↑"
-	if work.view.descending {
-		dir = "↓"
-	}
-	label := projectSorts[work.view.order] + dir
-	if work.view.group != 0 {
-		group := projectGroups[work.view.group]
-		if width(title+label+group)+11 > w {
-			label = group
-		} else {
-			label += " · " + group
-		}
-	}
+	order := projectSorts[work.view.order] + sortArrow(work.view.descending)
+	base := fmt.Sprintf("Projects · %s %d", filterLabel(filter), work.count)
+	group := projectGroups[work.view.group]
+	status := ""
 	if work.busy {
-		label = "Checking…"
+		status = "Checking…"
 	} else if filter == "Changed" && work.incomplete {
-		label = "Checks incomplete"
-	} else if !work.updated.IsZero() && width(title+label)+28 <= w {
-		label += "  updated " + work.updated.Format("15:04:05")
+		status = "Checks incomplete"
+	} else if !work.updated.IsZero() && width(base+work.view.query+group+order)+37 <= w {
+		order += "  updated " + work.updated.Format("15:04:05")
 	}
-	lines := []string{m.top(title, label, w)}
+	lines := []string{m.viewTop(base, group, work.view.query, order, status)}
 	name := min(26, (w-6)/3)
 	branch := min(29, (w-6)/4)
 	if w < 70 {
@@ -298,7 +298,7 @@ func (m *state) workspaceLines() []string {
 		}
 		if p.header() {
 			arrow := "▾ "
-			if work.view.closed[p.group] {
+			if !work.view.open(p.group) {
 				arrow = "▸ "
 			}
 			if p.Hidden {
@@ -350,6 +350,9 @@ func (m *state) workspaceLines() []string {
 		} else if !work.showHidden && slices.ContainsFunc(work.items, func(p project.Project) bool { return p.Hidden }) {
 			label = "No visible projects · h shows hidden"
 		}
+		if work.view.query != "" {
+			label = "No matching projects · Esc clears filters"
+		}
 		if work.busy {
 			label = "Reading local worktrees…"
 		}
@@ -394,15 +397,12 @@ func (m *state) workspaceLines() []string {
 			}
 		}
 	}
-	for len(lines) < m.h-4 {
-		lines = append(lines, "")
-	}
 	note := " f Finder   t Terminal   v VS Code"
 	if m.sim != nil {
 		note = " Demo · synthetic projects"
 	}
-	options := " F filter  s sort  S direction  g group"
-	if work.view.group != 0 && w >= 49 {
+	options := " / find  F filter  s sort  S reverse  g group"
+	if work.view.grouped() && w >= 55 {
 		options += "  ←→ fold"
 	}
 	if width(options+note)+2 <= w && !(work.index < len(items) && items[work.index].header()) {
@@ -426,6 +426,9 @@ func (m *state) workspaceLines() []string {
 	if w < 55 {
 		commands = " ↑↓  Enter ports  H " + action + "  r refresh  R scan"
 	}
+	if len(items) == 0 {
+		commands = " r refresh  R rescan  Esc clear filters"
+	}
 	if work.index < len(items) && items[work.index].header() {
 		commands = " ↑↓ move  Enter fold  r refresh  R rescan"
 		if projectGroups[work.view.group] == "folder" {
@@ -438,12 +441,18 @@ func (m *state) workspaceLines() []string {
 	if work.index < len(items) && items[work.index].Hidden && work.inheritedFolder(items[work.index]) != "" {
 		commands = " ↑↓ move  H why hidden  r refresh"
 	}
-	back := "Tab ports  Esc back  q quit"
+	back := "Tab files  ? help  q quit"
 	if work.index < len(items) && checked(items[work.index].Git) {
-		back = "d details  Tab ports  q quit"
+		back = "d details  Tab files  q quit"
 		if w >= 58 {
-			back = "d Git details  Tab ports  Esc back  q quit"
+			back = "d Git details  Tab files  ? help  q quit"
 		}
 	}
-	return append(lines, m.c(note, dim), m.c(commands, cyan), m.c(" h "+toggle+"  "+back, cyan))
+	if m.readOnly {
+		commands = " ↑↓ move  Enter open  r refresh  R rescan"
+	}
+	if width(" h "+toggle+"  "+back) > w {
+		back = "Tab files  ? help  q quit"
+	}
+	return m.listFooter(lines, note, commands, " h "+toggle+"  "+back)
 }

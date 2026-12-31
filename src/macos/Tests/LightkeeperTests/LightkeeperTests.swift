@@ -55,8 +55,11 @@ final class LightkeeperTests: XCTestCase {
     let b = project("/b/team/web", "", [5173], 80)
     let c = project("/a/team/api", "dev", [], nil, pin: true)
     let projects = [b, c, a]
+    let initial = ProjectDisplay().sections(projects)
+    XCTAssertEqual(initial.map(\.id), ["/a/team", "/b/team"])
+    XCTAssertEqual(initial.first?.items.map(\.path), [c.path, a.path])
     func sorted(_ column: ProjectSort, _ ascending: Bool = true) -> [String] {
-      ProjectDisplay(column: column, ascending: ascending).sections(projects).flatMap(\.items).map(\.path)
+      ProjectDisplay(column: column, ascending: ascending, grouping: .none).sections(projects).flatMap(\.items).map(\.path)
     }
     XCTAssertEqual(sorted(.priority), [c.path, a.path, b.path])
     XCTAssertEqual(sorted(.name, false), [b.path, a.path, c.path])
@@ -69,6 +72,8 @@ final class LightkeeperTests: XCTestCase {
     XCTAssertEqual(groups.map(\.id), ["/b/team", "/a/team"])
     XCTAssertEqual(groups.map(\.running), [1, 1])
     XCTAssertEqual(groups.last?.items.map(\.path), [a.path, c.path])
+    let byMemory = ProjectDisplay(column: .memory, ascending: false, grouping: .folder)
+    XCTAssertEqual(byMemory.sections(projects).map(\.id), ["/b/team", "/a/team"])
     XCTAssertEqual(ProjectDisplay(grouping: .activity).sections(projects).map(\.title), ["Running", "Idle"])
     XCTAssertEqual(ProjectDisplay(grouping: .branch).sections(projects).map(\.title), ["dev", "main", "No branch"])
   }
@@ -77,7 +82,7 @@ final class LightkeeperTests: XCTestCase {
     let s = try Snapshot.example()
     let store = Store(preview: s)
     let projects = try exampleProjects(s) + [discoveredProject()]
-    let ordered = ProjectDisplay(column: .activity, ascending: false).sections(projects)[0].items
+    let ordered = ProjectDisplay(column: .activity, ascending: false, grouping: .none).sections(projects)[0].items
     XCTAssertTrue(ordered.first?.pinned == true)
     XCTAssertNil(ordered.last?.git?.latest)
     let p = ordered[0]
@@ -202,10 +207,59 @@ final class LightkeeperTests: XCTestCase {
     XCTAssertEqual(display.sections(items + [added]).map(\.id), ["/z", "/a", "/b", "/c"])
   }
 
+  func testEachTabRetainsItsOwnSearchAndFilter() {
+    var navigation = WorkspaceNavigation()
+    for section in SectionMode.allCases {
+      navigation[keyPath: WorkspaceNavigation.search(section)] = section.rawValue
+    }
+    navigation.portFilter = .timed
+    navigation.fileFilter = .added
+    navigation.projectFilter = .running
+    XCTAssertEqual(navigation.projectQuery, "Projects")
+    XCTAssertEqual(navigation.portQuery, "Ports")
+    XCTAssertEqual(navigation.fileQuery, "Files")
+    XCTAssertEqual(navigation.projectFilter, .running)
+    XCTAssertEqual(navigation.portFilter, .timed)
+    XCTAssertEqual(navigation.fileFilter, .added)
+    XCTAssertEqual(WorkspaceNavigation().projectQuery, "")
+  }
+
+  @MainActor func testViewIndicatorsFollowCurrentTabAndSurface() throws {
+    let store = Store(preview: try Snapshot.example())
+    let desktop = WorkspaceNavigation()
+    var menu = WorkspaceNavigation()
+    for (tab, group) in [(SectionMode.projects, "Folder"), (.ports, "Project"), (.files, "Tool")] {
+      let summary = desktop.scope(for: tab).summary(store)
+      XCTAssertEqual(summary.group, group)
+      XCTAssertFalse(summary.filtered)
+    }
+    menu.projectFilter = .changed
+    menu.fileQuery = " .npmrc "
+    menu.portQuery = "  "
+    XCTAssertTrue(menu.scope(for: .projects).summary(store).details.contains("Changed"))
+    XCTAssertTrue(menu.scope(for: .files).summary(store).filtered)
+    XCTAssertFalse(menu.scope(for: .files).summary(store).details.contains(".npmrc"))
+    XCTAssertFalse(menu.scope(for: .ports).summary(store).filtered)
+    XCTAssertFalse(desktop.scope(for: .projects).summary(store).filtered)
+    store.projectDisplay.grouping = .gitStatus
+    store.display.grouped = false
+    store.fileDisplay.ascending = false
+    XCTAssertEqual(menu.scope(for: .projects).summary(store).group, "Git status")
+    XCTAssertNil(menu.scope(for: .ports).summary(store).group)
+    XCTAssertTrue(desktop.scope(for: .files).summary(store).details.contains("descending"))
+    store.display.showProtected = true
+    store.showHiddenProjects = true
+    XCTAssertTrue(desktop.scope(for: .ports).summary(store).filtered)
+    XCTAssertTrue(desktop.scope(for: .projects).summary(store).filtered)
+    store.display.showProtected = false
+    XCTAssertFalse(desktop.scope(for: .ports).summary(store).filtered)
+  }
+
   @MainActor func testProjectsOpenByDefault() throws {
     let store = Store(preview: try Snapshot.example())
     XCTAssertEqual(MenuPanel().section, .projects)
     XCTAssertEqual(store.desktopSection, .projects)
+    XCTAssertEqual(store.projectDisplay.grouping, .folder)
   }
 
   @MainActor func testProjectGitViews() throws {
@@ -239,7 +293,7 @@ final class LightkeeperTests: XCTestCase {
     XCTAssertEqual(groups.map(\.title), ["Conflicts", "Changed", "Clean", "Not checked", "Unavailable", "Local folders"])
     XCTAssertTrue(ProjectFilter.changed.allows(conflicted))
     for ascending in [true, false] {
-      let sorted = ProjectDisplay(column: .changes, ascending: ascending).sections(rows)[0].items
+      let sorted = ProjectDisplay(column: .changes, ascending: ascending, grouping: .none).sections(rows)[0].items
       XCTAssertEqual(sorted.prefix(6).compactMap { $0.git?.changeCount },
         ascending ? [0, 0, 0, 1, 3, 12] : [12, 3, 1, 0, 0, 0])
       XCTAssertTrue(sorted.suffix(3).allSatisfy { $0.git?.changeCount == nil && !ProjectFilter.changed.allows($0) })
@@ -385,7 +439,7 @@ final class LightkeeperTests: XCTestCase {
 
   @MainActor func testSharedGroupExpansion() throws {
     let store = Store(preview: try multiPortSnapshot())
-    store.display.grouped = true
+    XCTAssertEqual(store.display.grouping, .project)
     let project = GroupExpansion.Scope.projects(.folder)
     let file = GroupExpansion.Scope.files(.folder)
     let folder = "/work"
@@ -422,6 +476,8 @@ final class LightkeeperTests: XCTestCase {
   func testDisplayOptions() throws {
     let s = try multiPortSnapshot()
     var options = DisplayOptions()
+    XCTAssertEqual(options.grouping, .project)
+    options.grouping = .none
     let flat = options.items(s.rows, isExpanded: { _ in false })
     XCTAssertEqual(flat.map(\.id), s.rows.map(\.id))
     options.fullProcess = true
@@ -472,7 +528,16 @@ final class LightkeeperTests: XCTestCase {
       let descending = display.items(rows, isExpanded: { _ in false }).map(\.id)
       display.ascending.toggle()
       XCTAssertEqual(display.column, column)
-      XCTAssertEqual(display.items(rows, isExpanded: { _ in false }).map(\.id), descending.reversed())
+      let sorted = display.items(rows, isExpanded: { _ in false })
+      if column == .stop {
+        let count = rows.filter { $0.target.schedule.deadline != nil }.count
+        XCTAssertEqual(sorted.prefix(count).map(\.id), descending.prefix(count).reversed())
+        XCTAssertTrue(sorted.dropFirst(count).allSatisfy { $0.next == nil })
+        display.ascending = false
+        XCTAssertTrue(display.items(rows, isExpanded: { _ in false }).dropFirst(count).allSatisfy { $0.next == nil })
+      } else {
+        XCTAssertEqual(sorted.map(\.id), descending.reversed())
+      }
       display.ascending = false
     }
   }
@@ -654,7 +719,7 @@ final class LightkeeperTests: XCTestCase {
     func size<V: View>(_ view: V) -> CGSize {
       NSHostingView(rootView: view.environmentObject(store)).fittingSize
     }
-    let filters = size(ListenerFilters(filter: .constant(.all)))
+    let filters = size(ListenerFilters(filter: .constant(.all), matches: snapshot.rows))
     let sort = size(SortControls(column: .constant(Column.rss), ascending: .constant(true)))
     let options = size(ViewOptions(items: []))
     let shield = size(ProtectedVisibility(filter: .constant(.all)))
@@ -668,12 +733,19 @@ final class LightkeeperTests: XCTestCase {
     let projectOptions = size(ProjectViewOptions(groups: groups))
     XCTAssertEqual(projectOptions.height, Panel.target, accuracy: 1)
     XCTAssertLessThanOrEqual(projectOptions.width, 394 - 28)
+    let badge = size(ViewButton(showing: .constant(false), scope: .projects(.all, "")))
+    XCTAssertEqual(badge.height, Panel.target, accuracy: 1)
+    let filtered = WorkspaceNavigation(portFilter: .timed, projectFilter: .changed, fileFilter: .added)
     for section in SectionMode.allCases {
+      XCTAssertEqual(size(ViewButton(showing: .constant(true), scope: filtered.scope(for: section))), badge)
       let addedHeight = size(MenuPanel(section: section, showingView: true)).height
         - size(MenuPanel(section: section)).height
       XCTAssertEqual(addedHeight, Panel.target, accuracy: 1, section.rawValue)
     }
-    XCTAssertLessThanOrEqual(filters.width + shield.width + 6, 394 - 24)
+    let toolbar = ListenerToolbar(filter: .constant(.all), showingView: .constant(true),
+      query: "", matches: snapshot.rows, items: [], compact: true)
+    XCTAssertLessThanOrEqual(size(toolbar.frame(width: 394)).height, Panel.target * 2 + 6)
+    XCTAssertLessThanOrEqual(shield.width, 130)
     for target in snapshot.targets {
       let badge = size(Status(t: target))
       XCTAssertLessThan(badge.height, Panel.controlHeight)
@@ -683,7 +755,7 @@ final class LightkeeperTests: XCTestCase {
     let grouped = DisplayOptions(grouped: true).items(try multiPortSnapshot().rows, isExpanded: { _ in false })
     let group = try XCTUnwrap(grouped.first { $0.listener == nil })
     store.display.grouping = .project
-    let controls = size(ViewOptions(items: grouped, compact: true))
+    let controls = size(ViewOptions(items: grouped))
     XCTAssertEqual(controls.height, Panel.target, accuracy: 1)
     XCTAssertLessThanOrEqual(controls.width, 394 - 28)
     for open in [false, true] {
@@ -702,8 +774,8 @@ final class LightkeeperTests: XCTestCase {
     store.projects = try exampleProjects(snapshot) + [discoveredProject()]
 
     func panelHeight(expanded: String?) -> CGFloat {
-      let host = NSHostingView(rootView: WorkspaceList(query: "", compact: true, showingView: .constant(false),
-        inspect: { _ in }, expanded: expanded).environmentObject(store).frame(width: 394))
+      let host = NSHostingView(rootView: WorkspaceList(query: .constant(""), compact: true, showingView: .constant(false),
+        inspect: { _ in }, expanded: .constant(expanded), filter: .constant(.all)).environmentObject(store).frame(width: 394))
       host.frame = NSRect(origin: .zero, size: host.fittingSize)
       let window = NSWindow(contentRect: host.bounds, styleMask: .borderless, backing: .buffered, defer: false)
       window.contentView = host
@@ -771,30 +843,30 @@ final class LightkeeperTests: XCTestCase {
       try render(MenuPanel(section: .projects), "projects-hidden", 394)
       store.projectDisplay = ProjectDisplay(column: .ports, ascending: false, grouping: .folder)
       try render(MenuPanel(section: .projects, showingView: true), "project-folders", 394)
-      try render(WorkspaceList(query: "", compact: false, showingView: .constant(true),
-        inspect: { _ in }), "project-folders-narrow", 490, 440)
+      try render(WorkspaceList(query: .constant(""), compact: false, showingView: .constant(true),
+        inspect: { _ in }, expanded: .constant(nil), filter: .constant(.all)), "project-folders-narrow", 490, 440)
       let folder = try XCTUnwrap(store.projects.first { $0.pinned }?.folder)
       store.setFolderHidden(folder, hidden: true)
       try render(MenuPanel(section: .projects), "hidden-folder", 394)
       store.showHiddenProjects = true
-      try render(WorkspaceList(query: "", compact: true, showingView: .constant(false), inspect: { _ in },
-        expanded: s.rows[1].target.projectRoot), "revealed-folder", 394)
+      try render(WorkspaceList(query: .constant(""), compact: true, showingView: .constant(false), inspect: { _ in },
+        expanded: .constant(s.rows[1].target.projectRoot), filter: .constant(.all)), "revealed-folder", 394)
       store.setFolderHidden(folder, hidden: false)
       store.showHiddenProjects = false
       store.projectDisplay.grouping = .activity
       try render(MenuPanel(section: .projects, showingView: true), "project-activity", 394)
       store.projectDisplay = ProjectDisplay()
       store.showHiddenProjects = true
-      try render(WorkspaceList(query: "", compact: true, showingView: .constant(false), inspect: { _ in },
-        expanded: s.rows[1].target.projectRoot), "projects-revealed", 394)
+      try render(WorkspaceList(query: .constant(""), compact: true, showingView: .constant(false), inspect: { _ in },
+        expanded: .constant(s.rows[1].target.projectRoot), filter: .constant(.all)), "projects-revealed", 394)
       store.hiddenProjects = []
       store.showHiddenProjects = false
-      try render(WorkspaceList(query: "", compact: true, showingView: .constant(false), inspect: { _ in },
-        filter: .changed), "projects-changed", 394)
+      try render(WorkspaceList(query: .constant(""), compact: true, showingView: .constant(false), inspect: { _ in },
+        expanded: .constant(nil), filter: .constant(.changed)), "projects-changed", 394)
       store.projectDisplay = ProjectDisplay(column: .changes, ascending: false, grouping: .gitStatus)
       try render(MenuPanel(section: .projects, showingView: true), "project-status", 394)
-      try render(WorkspaceList(query: "", compact: true, showingView: .constant(false), inspect: { _ in },
-        expanded: s.rows[1].target.projectRoot), "project-details", 394)
+      try render(WorkspaceList(query: .constant(""), compact: true, showingView: .constant(false), inspect: { _ in },
+        expanded: .constant(s.rows[1].target.projectRoot), filter: .constant(.all)), "project-details", 394)
       let repo = try XCTUnwrap(store.projects.first { $0.pinned })
       store.loadGitDetails(repo)
       try render(GitOverview(project: repo, status: try XCTUnwrap(repo.git), inspector: true,
@@ -812,10 +884,12 @@ final class LightkeeperTests: XCTestCase {
       ]
       store.desktopSection = .files
       try render(MenuPanel(section: .files), "menu-files", 394)
+      try render(MenuPanel(section: .files, navigation: .init(fileFilter: .added)), "menu-files-filtered", 394)
       try render(Desktop(), "desktop-files", 940, 530)
       store.fileDisplay = FileDisplay(column: .name, grouping: .source)
       try render(MenuPanel(section: .files, showingView: true), "menu-file-options", 394)
       try render(Desktop(showingView: true), "desktop-file-options", 490, 420)
+      try render(Desktop(showingView: true), "desktop-files-wide", 940, 530)
       store.fileDisplay.grouping = .folder
       store.files.items.append(DeveloperFile(path: "/Users/demo/Developer/missing", tool: "", added: true, available: false))
       try render(Desktop(), "files-small", 490, 420)
@@ -853,11 +927,12 @@ final class LightkeeperTests: XCTestCase {
       store.display.ascending = false
       store.groupExpansion.setAll(expanded: false)
       try render(MenuPanel(section: .ports, showingView: true), "menu-groups", 394)
+      try render(Desktop(showingView: true), "desktop-groups-narrow", 490, 420)
       store.groupExpansion.setAll(expanded: true)
       try render(MenuPanel(section: .ports), "menu-group-memory", 394)
-      try render(MenuPanel(section: .ports, filter: .none, query: "worker"), "menu-search", 394)
+      try render(MenuPanel(section: .ports, navigation: .init(portQuery: "worker", portFilter: .none)), "menu-search", 394)
       try render(Desktop(selected: key), "desktop-sort", 810, 420)
-      try render(MenuPanel(section: .ports, filter: .protected, query: "worker"), "menu-empty", 394)
+      try render(MenuPanel(section: .ports, navigation: .init(portQuery: "worker", portFilter: .protected)), "menu-empty", 394)
       store.display.showProtected = false
       try render(MenuPanel(section: .ports), "menu-filtered", 394)
       try render(Desktop(selected: key), "desktop-filtered", 490, 440)

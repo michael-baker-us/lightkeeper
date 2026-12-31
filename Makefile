@@ -39,6 +39,8 @@ build-app: build-cli build/Lightkeeper.icns
 	cp $(PACKAGING)/Info.plist $(APP)/
 	cp build/Lightkeeper.icns $(APP)/Resources/
 	plutil -lint $(APP)/Info.plist
+	codesign --force --sign - --timestamp=none build/Lightkeeper.app
+	codesign --verify --deep --strict build/Lightkeeper.app
 
 test-app:
 	$(SWIFT) test --package-path $(MAC)

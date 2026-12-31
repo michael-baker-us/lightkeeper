@@ -95,22 +95,27 @@ struct ProjectSection: Identifiable {
 struct ProjectDisplay: Equatable {
   var column = ProjectSort.priority
   var ascending = true
-  var grouping = ProjectGrouping.none
+  var grouping = ProjectGrouping.folder
 
   func sections(_ projects: [Project]) -> [ProjectSection] {
     let sorted = projects.sorted { column.precedes($0, $1, ascending: ascending) }
     if grouping == .none { return [ProjectSection(id: "", title: "", items: sorted)] }
     let groups = Dictionary(grouping: sorted, by: grouping.key)
-    let reverse = !ascending && ((grouping == .folder && column == .folder)
-      || (grouping == .branch && column == .branch))
-    let keys = grouping == .gitStatus
-      ? GitGroup.allCases.map(\.rawValue).filter { groups[$0] != nil }
-      : groups.keys.sorted { a, b in
-      if grouping == .activity { return a == "Running" && b == "Idle" }
+    // As in Files, an explicit sort orders sections by their leading item.
+    // Priority has a natural group order (conflicts first, running first).
+    let keys = groups.keys.sorted { a, b in
+      if column != .priority, let first = groups[a]?.first, let second = groups[b]?.first {
+        return column.precedes(first, second, ascending: ascending)
+      }
       if a.isEmpty || b.isEmpty { return !a.isEmpty }
-      let order = a.localizedStandardCompare(b)
-      if order == .orderedSame { return a < b }
-      return order == (reverse ? .orderedDescending : .orderedAscending)
+      let (left, right) = ascending ? (a, b) : (b, a)
+      if grouping == .gitStatus {
+        let order = GitGroup.allCases.map(\.rawValue)
+        return (order.firstIndex(of: left) ?? order.count) < (order.firstIndex(of: right) ?? order.count)
+      }
+      if grouping == .activity { return left == "Running" && right == "Idle" }
+      let order = left.localizedStandardCompare(right)
+      return order == .orderedSame ? left < right : order == .orderedAscending
     }
     return keys.map { key in
       let title = grouping == .folder ? (key as NSString).abbreviatingWithTildeInPath

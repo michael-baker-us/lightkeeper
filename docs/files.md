@@ -31,7 +31,7 @@ npm has separate [user and global configuration files](https://docs.npmjs.com/cl
 
 ## CLI
 
-The CLI and app share your added files without requiring the port service. From the repository root, replace the sample paths with existing files.
+In the [terminal dashboard](cli.md#developer-files), press **Shift+Tab** from Ports to browse Files. The CLI and app share your added files without requiring the port service. From the repository root, replace the sample paths with existing files.
 
 ```sh
 ./build/lightkeeper files

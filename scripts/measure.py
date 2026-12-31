@@ -31,9 +31,12 @@ def latency(env):
 def sample(processes, title, seconds):
     args = ["ps", "-p", ",".join(str(p.pid) for p in processes), "-o", "pid,rss,time,comm"]
     print(f"{title} · {seconds}s", flush=True)
-    subprocess.run(args, check=True)
-    time.sleep(seconds)
-    subprocess.run(args, check=True)
+    for delay in (0, seconds):
+        time.sleep(delay)
+        for process in processes:
+            if process.poll() is not None:
+                raise RuntimeError(f"{title} process {process.pid} exited with {process.returncode}")
+        subprocess.run(args, check=True)
 
 
 def drain(fd):

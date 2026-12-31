@@ -139,7 +139,7 @@ func (m *state) panels(budget int) []string {
 		up = strings.TrimSuffix(m.now.Sub(*t.Started).Truncate(time.Minute).String(), "0s")
 	}
 	add("PID", fmt.Sprintf("%d   Up %s", t.PID, up), fg)
-	add("Stops", t.Limit(m.now), tone(t))
+	add("Stops", t.Limit(m.now), m.tone(t))
 	if m.mode == "detail" {
 		add("Ports", t.Scope(), mint)
 		add("TCP", t.Addresses(), cyan)

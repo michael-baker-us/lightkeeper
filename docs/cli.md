@@ -8,18 +8,20 @@ Run these examples from the repository root after `make build-cli`. In the extra
 ./build/lightkeeper
 ```
 
-The dashboard starts in **LIVE** mode and starts the [local service](service.md) if needed. Press **Tab** to switch between Ports and Projects, **?** for help or **q** to quit. Redirecting output prints a plain list. Use `./build/lightkeeper --help` for command syntax.
+The dashboard starts in **LIVE** mode and starts the [local service](service.md) if needed. Press **Tab** to cycle through Ports, Projects and Files. **Shift+Tab** goes back. Press **?** for shortcuts in the current view or **q** to quit. Redirecting output prints a plain list. Use `./build/lightkeeper --help` for command syntax.
+
+The list header shows active filters and grouping in brackets. For example, `[Scheduled] [by project]` means only scheduled ports are shown, grouped by project. Press **F** to cycle filters or **g** to change grouping.
 
 ## Try the demo
 
 Run `./build/lightkeeper --demo` to explore simulated processes. Changes disappear when you quit.
 
-![The terminal demo shows six listening ports, a timeline of scheduled stops and the memory history for Snowshift on port 5173.](images/terminal.png)
+![The terminal demo shows four listening ports, a timeline of scheduled stops and the memory history for Snowshift on port 5173.](images/terminal.png)
 
 1. Type `/snow`, press Return, then Return again to see both addresses for Snowshift.
 2. Press Esc, type `l45m` and press Return to set a 45-minute lease.
 3. Type `c18:00`, check the local day and offset, then press Return to set a curfew. The demo clock starts at 16:00 in New York.
-4. Press `r` to remove the schedule. Clear the filter with Esc and try `x` on PostgreSQL to see how protection works.
+4. Press `r` to remove the schedule. Clear the filter with Esc, press `h` to reveal protected ports and try `x` on PostgreSQL to see how protection works.
 
 ## Switch between read-only and live
 
@@ -33,7 +35,26 @@ Press **m** in the dashboard to switch between **READ ONLY** and **LIVE**. The h
 
 Live mode requires a complete snapshot from the service. Press **m** to connect or start it. If startup fails, the dashboard stays read-only and shows the reason. A direct scan cannot show schedules. If a live connection drops, pending edits are discarded. Press **m** to reconnect and enable changes again. Demo sessions stay isolated.
 
+## Shared dashboard controls
+
+Each view keeps its own search, filter, sort and grouping while you switch tabs.
+
+| Keys | Action |
+|---|---|
+| ↑ ↓ or j k | Move through the list |
+| / | Search the current view. Return keeps the search and Esc restores it |
+| F | Cycle filters |
+| s / S | Change sort field or reverse direction |
+| g | Change grouping |
+| G | Collapse or expand every group across all three views for this session |
+| ← / → | Collapse or expand one group |
+| Esc | Close details or clear filters. From an unfiltered Projects or Files list, return to Ports |
+
 ## Developer files
+
+Press **Shift+Tab** from Ports. Files are grouped by tool by default. Use **F** for All, Detected or Added. Sort by Default, Name, Folder, Tool or Source, and group by Tool, Source, Folder or None.
+
+Press **Return** on a file to open it in the default text editor, **f** to reveal it in Finder or **y** to copy its path. **r** refreshes the list. The demo uses sample paths and disables these external actions. Read-only mode disables opening an editor and changing saved project visibility.
 
 Use `./build/lightkeeper files` to list detected and added files. Use `files add PATH` or `files remove PATH` to manage shortcuts shared with the Mac app. Both accept multiple paths. See [Developer files](files.md) for discovery and examples.
 
@@ -51,6 +72,8 @@ These commands do not start the service. Replace `5173` with a port from the lis
 See [project commands](projects.md#project-commands) for Git and folder management, and [scheduling](ports.md#scheduling) for commands that affect running processes.
 
 ## Project keys
+
+Projects start grouped by parent folder. Press **g** to cycle through the other groupings or return to a flat list. One-time `projects` and `git` reports keep their existing format.
 
 | Keys | Action |
 |---|---|
@@ -72,7 +95,8 @@ See [project commands](projects.md#project-commands) for Git and folder manageme
 |---|---|
 | ↑ ↓ or j k | Select a listener |
 | / | Filter by port, project, PID, command or branch |
-| s | Sort by port, memory or expiry |
+| F | Cycle All, Scheduled, No limit and, when visible, Protected |
+| s / S | Sort by port, memory, stops, owner or process and reverse direction |
 | m | Switch between read-only and live controls outside the demo |
 | p | Toggle full process names |
 | g | Toggle grouping by Git worktree |
@@ -89,15 +113,15 @@ The scale runs from now to 90 minutes. An arrow marks a later deadline. A diamon
 
 ## Hide protected ports
 
-Press **h** in the dashboard to hide protected ports. Press **h** again to show them. Start with the filter enabled or apply it to a list from the repository root.
+The dashboard and both Mac views hide protected ports by default. Press **h** in the terminal to reveal them or hide them again. Use `--show-protected` to launch the dashboard with protected ports visible.
 
 ```sh
-./build/lightkeeper --read-only --hide-protected
+./build/lightkeeper --read-only --show-protected
 ./build/lightkeeper ls --hide-protected --group
 ./build/lightkeeper ls --hide-protected --json
 ```
 
-The CLI shows protected ports by default. The Mac app hides them by default and shares the shield setting between the menu and desktop window. You can also press **h** with the desktop list focused. The filter applies before search and grouping, so counts and memory totals exclude hidden processes. It leaves schedules and protections unchanged.
+One-time reports and redirected output still include protected ports unless you pass `--hide-protected`. The menu and desktop window share the shield setting. You can also press **h** with the desktop list focused. The filter applies before search and grouping, so counts and memory totals exclude hidden processes. It leaves schedules and protections unchanged.
 
 ## Show full process names
 
@@ -110,19 +134,19 @@ Press **p** in the terminal dashboard to switch between compact and full executa
 
 In the demo, press Return on Snowshift, then **p** to compare both layouts. Display options affect only the current session and never expose extra command arguments.
 
-Click **View** and enable **Full names** in either Mac view. Hover over a compact process name for a tooltip. With the desktop list focused, **p** and **g** also toggle names and grouping.
+Click **View** and select the text alignment icon beside **Group by** in either Mac view. Hover over a compact process name for a tooltip. With the desktop list focused, **p** and **g** also toggle names and grouping.
 
 ## Group ports by project
 
-Press **g** in the terminal dashboard to switch between individual listeners and groups. To start grouped, try one of these commands.
+The terminal dashboard groups ports by project by default. Press **g** for a flat list and press it again to restore grouping.
 
 ```sh
-./build/lightkeeper --demo=stack --group
-./build/lightkeeper --group
+./build/lightkeeper --demo=stack
+./build/lightkeeper
 ./build/lightkeeper ls --group
 ```
 
-The first command simulates ten Snowshift ports across three processes. Press **Return** to expand Snowshift, **↓** to select a listener and **←** to collapse the group. The second command opens your live dashboard. The third prints a grouped list. The default view stays flat and `ls --json` keeps its per-process format.
+The first command simulates ten Snowshift ports across three processes. Groups start expanded. Press **↓** to select a Snowshift listener and **←** to collapse the group. Press **Return** on the heading to reopen it. The second command opens your live dashboard. The third prints a grouped list. Plain `ls` and redirected output stay flat unless you pass `--group`. The `ls --json` command keeps its per-process format.
 
 Ports in the same Git worktree share a row. Outside Git, only ports on the same process are grouped. Search filters listeners before grouping. A single match stays directly selectable. Each group shows the distinct ports, memory counted once per process and the earliest scheduled stop. A trailing `+` on memory means some measurements are unavailable.
 

@@ -20,7 +20,7 @@ After rebuilding, quit the previous Mac client from **… → Quit Lightkeeper**
 
 Run Make targets from the repository root. For direct tool use, run `go -C src/go test ./...` and `swift test --package-path src/macos`.
 
-The cross-client test takes about 65 seconds. Its private service can signal only the two-port child started by the test. The ordinary Swift suite skips the socket case without a test service. The cross-client suite exercises it automatically. Packaging writes `build/Lightkeeper.zip`. `make test-package` builds the archive and checks installation in a temporary home with a stub for launchctl. Build and test targets do not install a LaunchAgent, publish, or sign for distribution.
+The cross-client test takes about 65 seconds. Its private service can signal only the two-port child started by the test. The ordinary Swift suite skips the socket case without a test service. The cross-client suite exercises it automatically. The build applies an ad hoc signature to the assembled app for local use. Packaging writes `build/Lightkeeper.zip`. `make test-package` verifies the extracted app signature and checks installation in a temporary home with a stub for launchctl. Build and test targets do not install a LaunchAgent, publish, or sign for distribution.
 
 ## Repository map
 
@@ -38,4 +38,4 @@ The cross-client test takes about 65 seconds. Its private service can signal onl
 | `scripts/`, `docs/` | Performance measurement and implementation status |
 | `build/` | Generated binaries, app bundle, release archive and local evidence |
 
-Go unit tests and their `testdata/` directories live beside the code they exercise. Edit `src/go/internal/demo/snapshot.json` to update the shared demo, previews and fixture tests. Run `UPDATE=1 go -C src/go test -count=1 -run TestScreens ./internal/tui` to refresh terminal captures after intentional layout changes.
+Go unit tests and their `testdata/` directories live beside the code they exercise. Edit `src/go/internal/demo/snapshot.json` to update the shared demo, previews and fixture tests. Run `UPDATE=1 go -C src/go test -count=1 -run 'TestScreens|TestGroupedProcessScreen|TestDashboardWidths' ./internal/tui` to refresh terminal captures after intentional layout changes.

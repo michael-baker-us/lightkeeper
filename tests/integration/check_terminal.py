@@ -7,6 +7,9 @@ assert b"\033" not in subprocess.check_output([binary],env=env)
 grouped=subprocess.check_output([binary,"--demo=stack","ls","--group"],env=env)
 assert grouped.count(b"Snowshift")==1 and b"4100-4108, 5173" in grouped and b"582 MiB" in grouped
 assert subprocess.check_output([binary,"--demo=stack","--group"],env=env)==grouped
+flat=subprocess.check_output([binary,"--demo=stack"],env=env)
+assert flat==subprocess.check_output([binary,"--demo=stack","ls"],env=env)
+assert flat.count(b"Snowshift")==10 and b"4100-4108" not in flat
 filtered=subprocess.check_output([binary,"--demo=stack","ls","--group","--hide-protected"],env=env)
 assert b"4100-4108, 5173" in filtered and b"PostgreSQL" not in filtered and b"AirPlay" not in filtered
 targets=json.loads(subprocess.check_output([binary,"--demo","ls","--hide-protected","--json"],env=env))["targets"]
@@ -37,7 +40,7 @@ for finish in (b'q',b'\x03',signal.SIGINT):
         fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack("HHHH",h,w,0,0))
     size(30,100)
     stack=finish==b'\x03'
-    args=["--demo=stack","--group","--full-process"] if stack else ["--demo","--hide-protected"]
+    args=["--demo=stack","--full-process","--show-protected"] if stack else ["--demo"]
     offline=finish==signal.SIGINT
     if offline: args=["--read-only","--group","--full-process"]
     p=subprocess.Popen([binary,*args],stdin=slave,stdout=slave,stderr=slave,env=env)
@@ -62,20 +65,29 @@ for finish in (b'q',b'\x03',signal.SIGINT):
     else:
         assert b"Snowshift" in start
     if stack:
-        assert b"Grouped by repo" in start and b"10 ports" in start
-        assert b"Projects" in send(b"\t")
+        assert b"by project" in start and b"10 ports" in start
+        projects=send(b"\t")
+        assert b"Projects" in projects and b"Developer" in projects and b"folder" in projects
         inspection=send(b"d")
         assert b"Git details" in inspection and b"Recent commits" in inspection
         assert b"Projects" in send(b"d")
         assert b"name" in send(b"s")
         send(b"S")
-        assert b"Developer" in send(b"g")
+        assert b"activity" in send(b"g")
         assert b"collapse" in send(b"\x1b[D")
         assert b"snowshift" in send(b"\x1b[C")
         assert b"Running" in send(b"F")
         assert b"Changed" in send(b"F")
         assert b"Pinned" in send(b"F")
-        assert b"Grouped by repo" in send(b"\t")
+        assert b"Files" in send(b"\t")
+        assert b"Find" in send(b"/npm")
+        send(b"\r")
+        assert b"name" in send(b"s")
+        send(b"S")
+        assert b"source" in send(b"g")
+        assert b"Detected" in send(b"F")
+        assert b"by project" in send(b"\t")
+        assert b"expand" in send(b"G")
         assert b"Select a port" in send(b"x")
         unfolded=send(b"\r")
         assert b":4100" in unfolded and b"snowshift-background-worker-service" in unfolded
@@ -84,9 +96,9 @@ for finish in (b'q',b'\x03',signal.SIGINT):
         assert b"worker-service" in send(b"p")
         send(b"j")
         assert b"expand" in send(b"\x1b[D")
-        assert b"Listeners" in send(b"g")
+        assert b"group" in send(b"g")
     if finish==b'q':
-        assert b"Unprotected" in start and b"4 ports" in start and b"PostgreSQL" not in start
+        assert b"show protected" in start and b"4 ports" in start and b"PostgreSQL" not in start
         assert b"PostgreSQL" in send(b"h")
         assert b"Find" in send(b"/snow")
         send(b"\x1b")

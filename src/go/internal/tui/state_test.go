@@ -4,9 +4,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"context"
 	"fmt"
-	"os"
 	"lightkeeper/internal/demo"
 	"lightkeeper/internal/model"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -62,6 +62,7 @@ func TestGroupedProcessScreen(t *testing.T) {
 	m := stack()
 	m.fullProcess, m.grouped = true, true
 	m.filter()
+	m.fold(false)
 	m.fold(true)
 	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	checkScreen(t, "testdata/grouped-full-80x24.txt", m.render())

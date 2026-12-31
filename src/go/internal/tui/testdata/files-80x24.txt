@@ -1,0 +1,24 @@
+ ◐ LIGHTKEEPER   6 files                                         DEMO  16:00:00
+╭─ Files · All 6 [by tool] ───────────────────────────────────────── default↑ ─╮
+│   FILE                    TOOL          PATH                                 │
+│ › ▾ Added                                                             1 file │
+│   .env.local              Added         /Users/demo/Developer/Snowshift/.en… │
+│   ▾ Git                                                               1 file │
+│   .gitconfig              Git           /Users/demo/.gitconfig               │
+│   ▾ npm                                                               1 file │
+│   .npmrc                  npm           /Users/demo/.npmrc                   │
+│   ▾ npm global                                                        1 file │
+│   npmrc                   npm global    /opt/homebrew/etc/npmrc              │
+│   ▾ SSH                                                               1 file │
+│   config                  SSH           /Users/demo/.ssh/config              │
+│   ▾ Zsh                                                               1 file │
+│   .zshrc                  Zsh           /Users/demo/.zshrc                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ Added
+
+
+
+
+ / find  F filter  s sort  S reverse  g group
+ ↑↓ move  Enter fold  ← collapse  → expand
+ r refresh  Tab ports  ? help  q quit

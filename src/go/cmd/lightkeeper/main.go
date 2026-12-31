@@ -30,7 +30,7 @@ func problem(e *model.Fault) int {
 	return fail(code, e.Message)
 }
 
-const usage = `lightkeeper [--read-only | --demo | --demo=stack] [--group] [--full-process] [--hide-protected]
+const usage = `lightkeeper [--read-only | --demo | --demo=stack] [--group] [--full-process] [--hide-protected | --show-protected]
 lightkeeper ls [--group | --json] [--hide-protected]
 lightkeeper inspect PORT [--target ID] [--json]
 lightkeeper {lease PORT 45m | at PORT HH:MM | release PORT | stop PORT} [--target ID --yes]
@@ -47,9 +47,11 @@ lightkeeper daemon
 
   Live mode starts the local service automatically.
   --read-only       Start with changes disabled. Press m to toggle live mode.
-  --hide-protected  Hide protected ports. Press h to show them again.
+  Tab cycles Ports, Projects and Files. Press ? for shortcuts.
+  --show-protected  Include protected ports in the dashboard. Press h to toggle.
+  --hide-protected  Hide protected ports in a listing (the dashboard default).
   --full-process    Show full process names. Press p to toggle.
-  --group           Group by Git worktree or process. Press g in the dashboard to toggle.
+  --group           Group plain listings by project. The dashboard starts grouped. Press g to toggle.
   --demo=stack      Try a project with ten simulated ports.`
 
 func run(args []string) int {
@@ -57,7 +59,7 @@ func run(args []string) int {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var sim *demo.Demo
-	var yes, jsonMode, showHidden, workspaceMode bool
+	var yes, jsonMode, showHidden, workspaceMode, showProtected bool
 	var options tui.Options
 	var id string
 	var rest []string
@@ -67,6 +69,8 @@ func run(args []string) int {
 			yes = true
 		case "--read-only":
 			options.ReadOnly = true
+		case "--show-protected":
+			showProtected = true
 		case "--hide-protected":
 			options.HideProtected = true
 		case "--full-process":
@@ -95,6 +99,9 @@ func run(args []string) int {
 		default:
 			rest = append(rest, args[i])
 		}
+	}
+	if showProtected && (len(rest) != 0 || options.HideProtected || jsonMode || !interactive) {
+		return fail(2, "--show-protected is for the interactive dashboard only and conflicts with --hide-protected")
 	}
 	if (showHidden || workspaceMode) && (len(rest) != 1 || (rest[0] != "projects" && rest[0] != "git") || workspaceMode && !jsonMode) {
 		return fail(2, usage)
@@ -157,6 +164,8 @@ func run(args []string) int {
 		return fail(2, usage)
 	}
 	if len(rest) == 0 && interactive && !jsonMode && id == "" {
+		options.Grouped = true
+		options.HideProtected = !showProtected
 		if err := tui.Run(ctx, sim, read, write, options); err != nil {
 			return fail(1, err.Error())
 		}
@@ -229,7 +238,7 @@ func run(args []string) int {
 	w := tabwriter.NewWriter(os.Stdout, 0, 1, 3, ' ', 0)
 	if options.Grouped {
 		fmt.Fprintln(w, "PROJECT\tPORTS\tPROCS\tRSS\tTIMED\tPROTECTED\tNEXT IN\tWORKTREE")
-		for _, row := range tui.GroupedRows(s, "", 0) {
+		for _, row := range tui.GroupedRows(s) {
 			ports, procs, timed, protected := strconv.Itoa(row.Port), 1, 0, 0
 			if row.Schedule.Deadline != nil {
 				timed++
@@ -248,7 +257,7 @@ func run(args []string) int {
 		}
 	} else {
 		fmt.Fprintln(w, "PORT\tOWNER\tPROCESS\tPID\tBRANCH\tRSS\tSTOP\tBIND")
-		for _, row := range tui.Rows(s, "", 0) {
+		for _, row := range tui.Rows(s) {
 			t := row.Target
 			binding := "Local"
 			if t.NetworkBound(row.Port) {

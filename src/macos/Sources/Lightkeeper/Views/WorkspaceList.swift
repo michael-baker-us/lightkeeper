@@ -28,12 +28,12 @@ enum ProjectFilter: String, CaseIterable {
 
 struct WorkspaceList: View {
   @EnvironmentObject var store: Store
-  let query: String
+  @Binding var query: String
   let compact: Bool
   @Binding var showingView: Bool
   let inspect: (Listener) -> Void
-  @State var expanded: String?
-  @State var filter = ProjectFilter.all
+  @Binding var expanded: String?
+  @Binding var filter: ProjectFilter
   @State private var height: CGFloat?
   @State private var hover: String?
 
@@ -44,22 +44,19 @@ struct WorkspaceList: View {
   }
 
   var body: some View {
-    let (matches, hiddenCount) = store.projectList(query: query)
+    let (matches, hiddenCount) = store.projectList(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
     let items = matches.filter(filter.allows)
     let grouping = store.projectDisplay.grouping
     let groups = store.projectDisplay.sections(items)
     let incomplete = filter == .changed && matches.contains { $0.git != nil && $0.git?.changeCount == nil }
     VStack(spacing: 0) {
-      if compact && showingView {
-        ProjectViewOptions(groups: groups)
-          .padding(.horizontal, 14).padding(.top, 2)
-      }
-      HStack(spacing: 7) {
-        ViewThatFits(in: .horizontal) {
-          filters(matches, counts: true).fixedSize()
-          filters(matches, counts: false)
-        }.layoutPriority(1)
-        Spacer(minLength: 0)
+      ListToolbar(scope: .projects(filter, query), compact: compact, showingView: $showingView) {
+        FilterButtons(choices: ProjectFilter.allCases, selection: $filter) { choice in
+          matches.filter(choice.allows).count
+        } hint: { choice in
+          choice == .changed ? "Local Git changes, including idle repositories" : "Idle means no visible ports"
+        }
+      } actions: {
         if hiddenCount > 0 {
           let shown = store.showHiddenProjects
           let action = shown ? "Show visible projects only" : "Show hidden projects"
@@ -77,7 +74,6 @@ struct WorkspaceList: View {
               .frame(minWidth: Panel.target, minHeight: Panel.target).contentShape(Rectangle())
           }.buttonStyle(.plain).accessibilityLabel("\(action) (\(hiddenCount))").help(action)
         }
-        if !compact { ViewButton(showing: $showingView, section: .projects) }
         ProjectFolders(compact: compact)
         Button { store.loadProjects() } label: {
           if store.loadingProjects {
@@ -89,16 +85,9 @@ struct WorkspaceList: View {
         }.buttonStyle(.plain).help(refreshHelp)
           .accessibilityLabel("Refresh projects and Git status").keyboardShortcut("r")
           .disabled(store.loadingProjects)
-      }.lineLimit(1).font(Panel.caption).foregroundStyle(Color.detail)
-        .padding(.leading, 13).padding(.trailing, 8)
-        .padding(.top, compact ? (showingView ? 3 : 5) : 4)
-        .padding(.bottom, compact ? 0 : 4)
-      if !compact && showingView {
+      } options: {
         ProjectViewOptions(groups: groups)
-          .frame(maxWidth: .infinity, alignment: .trailing)
-          .padding(.horizontal, 14).padding(.bottom, 3)
       }
-      Divider()
       if incomplete && !store.loadingProjects && store.projectError == nil && !items.isEmpty {
         Text("Some Git checks are incomplete. Refresh to retry.")
           .font(Panel.detail).foregroundStyle(Color.detail).padding(6)
@@ -131,6 +120,9 @@ struct WorkspaceList: View {
               "Start a server or choose All to see idle projects." : "Use Folders to rescan or add a project.")
               .font(Panel.detail).foregroundStyle(Color.detail)
           }
+          if !store.loadingProjects && (!query.isEmpty || filter != .all) {
+            Button("Clear filters") { query = ""; filter = .all }.buttonStyle(.link).font(Panel.control)
+          }
         }.padding(.vertical, 16).frame(maxWidth: .infinity, maxHeight: compact ? nil : .infinity)
       } else {
         if compact {
@@ -153,6 +145,12 @@ struct WorkspaceList: View {
               }
             }
           }
+        }
+      }
+      if !compact {
+        Divider()
+        Health {
+          Text("\(items.count) project\(items.count == 1 ? "" : "s")").monospacedDigit()
         }
       }
     }
@@ -195,26 +193,6 @@ struct WorkspaceList: View {
     }
   }
 
-  private func filters(_ projects: [Project], counts: Bool) -> some View {
-    HStack(spacing: 1) {
-      ForEach(ProjectFilter.allCases, id: \.self) { choice in
-        let count = projects.filter(choice.allows).count
-        let selected = filter == choice
-        Button { filter = choice } label: {
-          Text(counts ? "\(choice.rawValue) \(count)" : choice.rawValue).monospacedDigit()
-            .font(Panel.control).padding(.horizontal, 5).frame(height: Panel.target)
-            .foregroundStyle(selected ? Color.brand : Color.detail)
-            .overlay(alignment: .bottom) {
-              if selected { Capsule().fill(Color.brand).frame(height: 2) }
-            }.contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityValue("\(count) projects")
-          .accessibilityAddTraits(selected ? .isSelected : [])
-          .help(choice == .changed ? "Local Git changes, including idle repositories" :
-            "\(count) projects · Idle means no visible ports")
-      }
-    }
-  }
-
   @ViewBuilder private func projectRows(_ groups: [ProjectSection], grouping: ProjectGrouping, selection: String?) -> some View {
     ForEach(groups) { group in
       let closed = !store.groupExpansion[.projects(grouping), group.id]
@@ -240,7 +218,7 @@ struct WorkspaceList: View {
     return VStack(spacing: 0) {
       Button { expanded = inline ? nil : p.id } label: {
         ProjectLine(project: p, split: selection != nil, open: open)
-          .padding(.horizontal, 4).padding(.top, 2).padding(.bottom, inline ? 0 : 2)
+          .padding(.horizontal, 4).padding(.top, 1).padding(.bottom, inline ? 0 : 1)
           .frame(maxWidth: .infinity).contentShape(Rectangle())
       }.buttonStyle(.plain)
         .accessibilityAddTraits(open ? .isSelected : [])
@@ -319,10 +297,15 @@ private struct ProjectFolders: View {
         }
       }
     } label: {
-      HStack(spacing: 4) {
-        Image(systemName: "folder.badge.plus").font(Panel.icon)
-        if !compact { Text("Folders").font(Panel.control) }
-      }.frame(minWidth: Panel.target, minHeight: Panel.target).contentShape(Rectangle())
+      ViewThatFits(in: .horizontal) {
+        if !compact {
+          HStack(spacing: 4) {
+            Image(systemName: "folder.badge.plus").font(Panel.icon)
+            Text("Folders").font(Panel.control)
+          }.fixedSize()
+        }
+        Image(systemName: "folder.badge.plus").panelIcon()
+      }.frame(height: Panel.target).contentShape(Rectangle())
     }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).foregroundStyle(Color.brand)
       .disabled(store.loadingProjects || store.snapshot?.source == "demo")
       .accessibilityLabel("Project folders").help("Rescan, add a project or manage exclusions")

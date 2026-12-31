@@ -27,10 +27,35 @@ func (r Row) key() string {
 	return fmt.Sprintf("%s/%d", r.ID, r.Port)
 }
 
-func Rows(s model.Snapshot, query string, order int) []Row {
+var portSorts = [...]string{"port", "memory", "stops", "owner", "process"}
+var portFilters = [...]string{"All", "Scheduled", "No limit", "Protected"}
+
+type portView struct {
+	order, filterIndex int
+	descending         bool
+}
+
+func (v portView) allows(t model.Target) bool {
+	switch portFilters[v.filterIndex] {
+	case "Scheduled":
+		return t.Schedule.Deadline != nil
+	case "No limit":
+		return t.Protected == nil && t.Schedule.Deadline == nil
+	case "Protected":
+		return t.Protected != nil
+	}
+	return true
+}
+
+func Rows(s model.Snapshot) []Row { return portView{}.rows(s, "") }
+
+func (v portView) rows(s model.Snapshot, query string) []Row {
 	var rows []Row
-	q := strings.TrimPrefix(strings.ToLower(query), ":")
+	q := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(query)), ":")
 	for _, t := range s.Targets {
+		if !v.allows(t) {
+			continue
+		}
 		for _, p := range t.Ports() {
 			if q != "" && !strings.Contains(strings.ToLower(fmt.Sprint(p, " ", t.PID, " ", t.Owner, " ", model.Value(t.Root), " ", t.Executable, " ", t.Exec(), " ", model.Value(t.Branch))), q) {
 				continue
@@ -38,32 +63,45 @@ func Rows(s model.Snapshot, query string, order int) []Row {
 			rows = append(rows, Row{Target: t, Port: p})
 		}
 	}
-	sortRows(rows, order)
+	v.sortRows(rows)
 	return rows
 }
 
-func sortRows(rows []Row, order int) {
+func (v portView) sortRows(rows []Row) {
 	slices.SortFunc(rows, func(a, b Row) int {
-		if order == 1 {
-			if a.RSS == nil && b.RSS != nil {
+		field := portSorts[v.order]
+		if field == "memory" && (a.RSS == nil) != (b.RSS == nil) {
+			if a.RSS == nil {
 				return 1
 			}
-			if b.RSS == nil && a.RSS != nil {
-				return -1
+			return -1
+		}
+		if field == "stops" && (a.Schedule.Deadline == nil) != (b.Schedule.Deadline == nil) {
+			if a.Schedule.Deadline == nil {
+				return 1
 			}
+			return -1
+		}
+		if v.descending {
+			a, b = b, a
+		}
+		switch field {
+		case "memory":
 			if a.RSS != nil && *a.RSS != *b.RSS {
-				return cmp.Compare(*b.RSS, *a.RSS)
+				return cmp.Compare(*a.RSS, *b.RSS)
 			}
-		} else if order == 2 {
+		case "stops":
 			x, y := a.Schedule.Deadline, b.Schedule.Deadline
-			if x == nil && y != nil {
-				return 1
-			}
-			if x != nil && y == nil {
-				return -1
-			}
 			if x != nil && !x.Equal(*y) {
 				return x.Compare(*y)
+			}
+		case "owner":
+			if c := compareText(a.Owner, b.Owner); c != 0 {
+				return c
+			}
+		case "process":
+			if c := compareText(a.processName(), b.processName()); c != 0 {
+				return c
 			}
 		}
 		if a.Port != b.Port {
@@ -71,6 +109,13 @@ func sortRows(rows []Row, order int) {
 		}
 		return cmp.Compare(a.key(), b.key())
 	})
+}
+
+func (r Row) processName() string {
+	if r.Group != nil {
+		return r.Owner
+	}
+	return r.Executable
 }
 
 func axis(n int) string {
@@ -93,7 +138,7 @@ func (m *state) track(t Row, n int, back string) string {
 		if t.Protected != nil {
 			tail = "◇"
 		}
-		return draw(strings.Repeat("┄", n-1), line) + draw(tail, tone(t))
+		return draw(strings.Repeat("┄", n-1), line) + draw(tail, m.tone(t))
 	}
 	ratio := d.Sub(m.now).Minutes() / 90
 	end := int(math.Round(max(0, min(1, ratio)) * float64(n-1)))
@@ -107,12 +152,12 @@ func (m *state) track(t Row, n int, back string) string {
 	}
 	var s strings.Builder
 	for i, col := range colors {
-		if m.paint.low {
-			col = tone(t)
+		if m.paint.low || t.dueSoon(m.now) {
+			col = m.tone(t)
 		}
 		s.WriteString(draw(strings.Repeat("━", end*(i+1)/3-end*i/3), col))
 	}
-	return s.String() + draw(mark, tone(t)) + draw(strings.Repeat("┄", n-1-end), line)
+	return s.String() + draw(mark, m.tone(t)) + draw(strings.Repeat("┄", n-1-end), line)
 }
 
 // Long executables get a continuation line below the listener, including
@@ -207,25 +252,20 @@ func (m *state) columns() tableColumns {
 func (m *state) table(n int, cols tableColumns) []string {
 	proc, ram, name, track := cols.process, cols.memory, cols.owner, cols.timeline
 	w := m.w
-	order := []string{"port", "memory", "expiry"}[m.order]
-	title := "Listeners"
+	order := portSorts[m.order] + sortArrow(m.descending)
+	group, query := "", m.query
 	if m.grouped {
-		title = "Grouped by repo"
+		group = "project"
 	}
-	if m.hideProtected {
-		title = "Unprotected"
-		if m.grouped {
-			title += " · by repo"
-		}
-	}
-	if m.query != "" {
-		title += " / " + m.query
+	if m.mode == "find" {
+		query = ""
 	}
 	start, end := m.visibleRows(n, proc)
-	if end-start < len(m.rows) {
+	if end-start < len(m.rows) && (!m.grouped || w >= 60) {
 		order = fmt.Sprintf("%d–%d/%d · %s", start+1, end, len(m.rows), order)
 	}
-	lines := []string{m.top(title, "sort "+order, w), m.box(m.c("  "+pad("PORT", 7)+pad("PROJECT", name)+pad("PROCESS", proc)+pad("RSS", ram)+axis(track)+"  STOP", dim), w), m.box(m.c(strings.Repeat("─", w-4), line), w)}
+	header := m.viewTop("Ports · "+filterLabel(portFilters[m.filterIndex]), group, query, order, "")
+	lines := []string{header, m.box(m.c("  "+pad("PORT", 7)+pad("OWNER", name)+pad("PROCESS", proc)+pad("RSS", ram)+axis(track)+"  STOPS", dim), w), m.box(m.c(strings.Repeat("─", w-4), line), w)}
 	for i := start; i < end; i++ {
 		t := m.rows[i]
 		back, mark, prefix := bg, " ", " "
@@ -246,9 +286,9 @@ func (m *state) table(n int, cols tableColumns) []string {
 		extra := m.processLines(t, proc)
 		var identity string
 		if g := t.Group; g != nil {
-			fold := "+"
-			if m.expanded[t.key()] {
-				fold = "-"
+			fold := "▸"
+			if m.folds.open(t.key()) {
+				fold = "▾"
 			}
 			count := g.portCount()
 			if proc == 0 {
@@ -279,9 +319,9 @@ func (m *state) table(n int, cols tableColumns) []string {
 			if t.NetworkBound(t.Port) {
 				prefix = "*"
 			}
-			identity = cell(port, mint, 7) + cell(t.Owner, fg, name) + cell(process, "#ADC1E2", proc)
+			identity = cell(port, m.tone(t), 7) + cell(t.Owner, fg, name) + cell(process, "#ADC1E2", proc)
 		}
-		row := m.paint.style(mark+prefix, cyan, back, active) + identity + cell(strings.Replace(t.Memory(), " MiB", "M", 1), dim, ram) + m.track(t, track, back) + m.paint.style("  "+pad(label, 11), tone(t), back, active)
+		row := m.paint.style(mark+prefix, cyan, back, active) + identity + cell(strings.Replace(t.Memory(), " MiB", "M", 1), dim, ram) + m.track(t, track, back) + m.paint.style("  "+pad(label, 11), m.tone(t), back, active)
 		border := m.c("│", line)
 		margin := m.paint.style(" ", fg, back, false)
 		lines = append(lines, border+margin+row+margin+border)
@@ -302,7 +342,7 @@ func (m *state) table(n int, cols tableColumns) []string {
 	}
 	if len(m.rows) == 0 {
 		msg := "No matching ports · Esc clears filter"
-		if m.hideProtected {
+		if m.hideProtected && m.filterIndex == 0 {
 			msg = "No matches · h shows protected ports"
 			if len(m.list.Targets) == 0 {
 				msg = "All ports protected · h shows them"

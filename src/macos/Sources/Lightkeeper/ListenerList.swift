@@ -120,7 +120,8 @@ struct ListenerItem: Identifiable {
     case .process:
       let a = listener?.target.executable ?? owner
       let b = other.listener?.target.executable ?? other.owner
-      if a != b { return a < b }
+      let order = a.localizedCaseInsensitiveCompare(b)
+      if order != .orderedSame { return order == .orderedAscending }
     case .rss:
       if bytes != other.bytes {
         guard let bytes else { return true }
@@ -141,7 +142,7 @@ enum PortGrouping: String, CaseIterable {
 }
 
 struct DisplayOptions {
-  var grouped = false
+  var grouped = true
   var grouping: PortGrouping {
     get { grouped ? .project : .none }
     set { grouped = newValue == .project }
@@ -158,7 +159,9 @@ struct DisplayOptions {
 
   func items(_ rows: [Listener], isExpanded: (String) -> Bool) -> [ListenerItem] {
     func ordered(_ a: ListenerItem, _ b: ListenerItem) -> Bool {
-      ascending ? a.before(b, by: column) : b.before(a, by: column)
+      if column == .rss, (a.bytes == nil) != (b.bytes == nil) { return a.bytes != nil }
+      if column == .stop, (a.next == nil) != (b.next == nil) { return a.next != nil }
+      return ascending ? a.before(b, by: column) : b.before(a, by: column)
     }
     if !grouped { return rows.map { ListenerItem($0) }.sorted(by: ordered) }
     let groups = Dictionary(grouping: rows, by: \.groupID)

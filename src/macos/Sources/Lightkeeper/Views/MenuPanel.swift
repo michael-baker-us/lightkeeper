@@ -5,21 +5,23 @@ struct MenuPanel: View {
   @Environment(\.openWindow) var openWindow
   @State var section = SectionMode.projects
   @State var expanded: String?
-  @State var filter = Filter.all
-  @State var query = ""
-  @State private var fileQuery = ""
-  private var search: Binding<String> { section == .files ? $fileQuery : $query }
+  @State var navigation = WorkspaceNavigation()
+  private var search: Binding<String> {
+    $navigation[dynamicMember: WorkspaceNavigation.search(section)]
+  }
   @State var showingView = false
   @State private var searching = false
   @FocusState private var searchFocused: Bool
   @State private var measuredHeight: CGFloat?
   @State private var hovered: String?
   var body: some View {
-    let listeners = store.rows
-    let rows = filter.matching(listeners, query: query)
-    let list = store.display.items(rows) { store.groupExpansion[.ports, $0] }
+    let listeners = section == .ports ? store.rows : []
+    let matches = Filter.all.matching(listeners, query: navigation.portQuery)
+    let filter = navigation.portFilter
+    let rows = filter == .all ? matches : matches.filter { filter.allows($0.target) }
+    let list = rows.isEmpty ? [] : store.display.items(rows) { store.groupExpansion[.ports, $0] }
     VStack(spacing: 0) {
-      HStack(spacing: 7) {
+      HStack(spacing: 5) {
         Image(nsImage: LightkeeperMark.app).renderingMode(.original).accessibilityHidden(true)
         WorkspaceTabs(section: $section)
         Spacer(minLength: 0)
@@ -31,7 +33,7 @@ struct MenuPanel: View {
             .foregroundStyle(searching || !search.wrappedValue.isEmpty ? Color.brand : Color.detail)
         }.buttonStyle(.plain).keyboardShortcut("f")
           .accessibilityLabel("Search").help("Search (⌘F)")
-        ViewButton(showing: $showingView, section: section)
+        ViewButton(showing: $showingView, scope: navigation.scope(for: section))
         Menu {
           SettingsLink { Text("Settings…") }.keyboardShortcut(",")
           Divider()
@@ -43,30 +45,23 @@ struct MenuPanel: View {
       }.padding(.horizontal, 12).padding(.top, 8)
       if searching || !search.wrappedValue.isEmpty { searchField }
       if section == .files {
-        FileList(library: store.files, query: $fileQuery, showingView: $showingView, compact: true)
+        FileList(library: store.files, query: $navigation.fileQuery, showingView: $showingView,
+          compact: true, filter: $navigation.fileFilter)
       } else if section == .projects {
-        WorkspaceList(query: query, compact: true, showingView: $showingView) { row in
-          query = ""
-          filter = .all
+        WorkspaceList(query: $navigation.projectQuery, compact: true, showingView: $showingView, inspect: { row in
+          navigation.portQuery = ""
+          navigation.portFilter = .all
           if store.display.grouped { store.groupExpansion[.ports, row.groupID] = true }
           expanded = row.id
           section = .ports
-        }
+        }, expanded: $navigation.selectedProject, filter: $navigation.projectFilter)
       } else {
-        if showingView {
-          ViewOptions(items: list, compact: true)
-            .padding(.horizontal, 14).padding(.top, 2)
-        }
-        HStack(spacing: 6) {
-          ListenerFilters(filter: $filter)
-          Spacer(minLength: 0)
-          ProtectedVisibility(filter: $filter)
-        }.padding(.leading, 8).padding(.trailing, 14).padding(.top, showingView ? 3 : 5)
-        Divider()
+        ListenerToolbar(filter: $navigation.portFilter, showingView: $showingView,
+          query: navigation.portQuery, matches: matches, items: list, compact: true)
         if listeners.isEmpty {
           Empty()
         } else if list.isEmpty {
-          NoMatches(query: $query, filter: $filter)
+          NoMatches(query: $navigation.portQuery, filter: $navigation.portFilter)
         } else {
           ScrollViewReader { proxy in
             ScrollView {
@@ -116,7 +111,7 @@ struct MenuPanel: View {
     }.frame(width: 394).tint(.brand)
       .onAppear { store.visible("menu", true) }.onDisappear { store.visible("menu", false) }
       .onChange(of: list.map(\.id)) {
-        if let expanded, !list.contains(where: { $0.id == expanded }) { self.expanded = nil }
+        if section == .ports, let expanded, !list.contains(where: { $0.id == expanded }) { self.expanded = nil }
       }
   }
 

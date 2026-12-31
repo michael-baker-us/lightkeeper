@@ -11,7 +11,7 @@ import (
 )
 
 var projectSorts = [...]string{"priority", "name", "folder", "branch", "ports", "memory", "changes", "last activity"}
-var projectGroups = [...]string{"none", "folder", "activity", "branch", "Git status"}
+var projectGroups = [...]string{"folder", "activity", "branch", "Git status", "none"}
 var projectFilters = [...]string{"All", "Running", "Changed", "Pinned"}
 var gitGroups = [...]string{"Conflicts", "Changed", "Clean", "Not checked", "Unavailable", "Local folders"}
 
@@ -38,6 +38,30 @@ func gitGroup(g *project.Status) string {
 	}
 }
 
+func (v projectView) matches(p project.Project) bool {
+	q := strings.ToLower(strings.TrimSpace(v.query))
+	if q == "" {
+		return true
+	}
+	fields := []string{p.Name, p.Path, p.Branch, p.PortList()}
+	if g := p.Git; g != nil {
+		fields = append(fields, g.Upstream, g.Summary())
+		if g.Latest != nil {
+			fields = append(fields, g.Latest.Subject, g.Latest.Author)
+		}
+	}
+	for _, s := range fields {
+		if strings.Contains(strings.ToLower(s), q) {
+			return true
+		}
+	}
+	return false
+}
+
+func (v projectView) grouped() bool             { return projectGroups[v.group] != "none" }
+func (v projectView) foldKey(key string) string { return projectGroups[v.group] + "\x00" + key }
+func (v projectView) open(key string) bool      { return v.folds.open(v.foldKey(key)) }
+
 func (v projectView) allows(p project.Project) bool {
 	switch projectFilters[v.filter] {
 	case "Running":
@@ -54,7 +78,8 @@ func (v projectView) allows(p project.Project) bool {
 type projectView struct {
 	filter, order, group int
 	descending           bool
-	closed               map[string]bool
+	folds                groupState
+	query                string
 }
 
 // A folder header can be hidden, but only a project can select a listener.
@@ -108,25 +133,7 @@ func compareText(a, b string) int {
 }
 
 func (v projectView) compare(a, b workspaceRow) int {
-	field, group := projectSorts[v.order], projectGroups[v.group]
-	if a.group != b.group {
-		if group == "Git status" {
-			return cmp.Compare(slices.Index(gitGroups[:], a.group), slices.Index(gitGroups[:], b.group))
-		}
-		if group == "activity" {
-			return strings.Compare(b.group, a.group)
-		}
-		if a.group == "" {
-			return 1
-		}
-		if b.group == "" {
-			return -1
-		}
-		if v.descending && field == group {
-			return compareText(b.group, a.group)
-		}
-		return compareText(a.group, b.group)
-	}
+	field := projectSorts[v.order]
 	if field == "last activity" && hasActivity(a.Git) != hasActivity(b.Git) {
 		if hasActivity(a.Git) {
 			return -1
@@ -189,7 +196,7 @@ func (w *workspaceState) rebuild() {
 	w.incomplete = false
 	rows := make([]workspaceRow, 0, len(w.items))
 	for _, p := range w.items {
-		if p.Hidden && !w.showHidden {
+		if p.Hidden && !w.showHidden || !v.matches(p) {
 			continue
 		}
 		if p.Git != nil && !checked(p.Git) {
@@ -200,27 +207,63 @@ func (w *workspaceState) rebuild() {
 		}
 	}
 	w.count = len(rows)
-	if v.order != 0 || v.descending || v.group != 0 {
+	if v.order != 0 || v.descending || v.grouped() {
 		slices.SortFunc(rows, v.compare)
 	}
-	if v.group == 0 {
+	if !v.grouped() {
 		w.rows = rows
 		return
 	}
-	w.rows = make([]workspaceRow, 0, len(rows))
-	for len(rows) > 0 {
-		key := rows[0].group
-		n := 1
-		for n < len(rows) && rows[n].group == key {
-			n++
+	// A section follows the first project for an explicit sort. Priority
+	// uses the domain order for Git status and activity, like the Mac views.
+	groups := make(map[string][]workspaceRow)
+	var ids []string
+	for _, row := range rows {
+		if len(groups[row.group]) == 0 {
+			ids = append(ids, row.group)
 		}
-		header := workspaceRow{group: key, count: n}
+		groups[row.group] = append(groups[row.group], row)
+	}
+	if v.order == 0 {
+		slices.SortFunc(ids, func(a, b string) int {
+			if a == b {
+				return 0
+			}
+			if a == "" {
+				return 1
+			}
+			if b == "" {
+				return -1
+			}
+			if v.descending {
+				a, b = b, a
+			}
+			switch projectGroups[v.group] {
+			case "Git status":
+				return cmp.Compare(slices.Index(gitGroups[:], a), slices.Index(gitGroups[:], b))
+			case "activity":
+				return strings.Compare(b, a)
+			}
+			return compareText(a, b)
+		})
+	}
+	w.rows = make([]workspaceRow, 0, len(rows)+len(ids))
+	for _, key := range ids {
+		header := workspaceRow{group: key, count: len(groups[key])}
 		header.Hidden = projectGroups[v.group] == "folder" && project.HiddenByFolder(key, w.hiddenFolders) != ""
 		w.rows = append(w.rows, header)
-		if !v.closed[key] {
-			w.rows = append(w.rows, rows[:n]...)
+		if v.open(key) {
+			w.rows = append(w.rows, groups[key]...)
 		}
-		rows = rows[n:]
+	}
+}
+
+// Start on a project so Enter and Git details work immediately. Keep a
+// hidden folder selected when revealing it so H can restore the folder.
+func (w *workspaceState) selectFirst() {
+	w.index = 0
+	if len(w.rows) > 1 && w.rows[0].header() && !w.rows[0].Hidden && !w.rows[1].header() {
+		w.index = 1
 	}
 }
 
@@ -231,8 +274,15 @@ func (w *workspaceState) replace(items []project.Project) {
 	}
 	w.items = items
 	w.rebuild()
+	if selected.Path == "" && !selected.header() {
+		w.selectFirst()
+		return
+	}
 	w.index = max(0, min(w.index, len(w.rows)-1))
 	for i, p := range w.rows {
+		if p.header() && selected.Path != "" && p.group == w.view.key(selected.Project) {
+			w.index = i
+		}
 		if p.Path != "" && p.Path == selected.Path || p.header() && selected.header() && p.group == selected.group {
 			w.index = i
 			break
@@ -241,10 +291,7 @@ func (w *workspaceState) replace(items []project.Project) {
 }
 
 func (w *workspaceState) foldGroup(group string, closed bool) {
-	if w.view.closed == nil {
-		w.view.closed = map[string]bool{}
-	}
-	w.view.closed[group] = closed
+	w.view.folds.set(w.view.foldKey(group), !closed)
 	w.rebuild()
 	for i, r := range w.rows {
 		if r.header() && r.group == group {

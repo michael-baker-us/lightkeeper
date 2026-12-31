@@ -2,6 +2,32 @@
 
 The local builds are `build/Lightkeeper.app`, `build/lightkeeper` and `build/Lightkeeper.zip`. See the [README](../README.md) for the current commands. The renamed clients share the original socket and saved settings. The app and menu bar use a lighthouse mark, with light and dark previews under `build/evidence/lightkeeper/`.
 
+## December 31, 2026 · Lightkeeper interface review
+
+The menu and desktop open on Projects. The terminal starts on Ports and cycles to Projects and Files with Tab. Each interface keeps a separate search and filter for each tab. Both Mac views share the same sort, grouping and disclosure settings. Each terminal session keeps its own settings.
+
+The badge beside **View** names the current grouping. A filled filter icon indicates a search, a status filter, or a visibility change such as showing protected ports. Hover over **View** for the current settings. The terminal shows the selected filter and group in brackets.
+
+| Workflow | Menu and desktop | Terminal dashboard |
+| --- | --- | --- |
+| Search and filter | Search field and filter counts | `/` and `F` |
+| Sort and reverse | Sort by and the direction arrow | `s` and `S` |
+| Group and fold | Group by, heading and double chevron | `g`, Return and `G` |
+| Reveal protected ports or hidden projects | Shield or eye | `h` |
+| Inspect a project’s listener | Select a port in project details | Return selects the first visible port |
+| Manage file shortcuts | Add files or Remove from list | `lightkeeper files add PATH` or `lightkeeper files remove PATH` |
+
+### Checks
+
+- Reviewed light and dark renders of all three tabs, including narrow windows, grouped rows, empty results and offline states. Simulated clicks on the desktop and on the popover content hosted in a test window verified the shared group toggle.
+- Ran the Swift suite with a local test service, the Go suite, the race detector, terminal interaction and startup checks. Tested the three terminal views at 46×10, 60×20, 80×24 and 100×30.
+- Verified the Swift lease, terminal curfew, CLI release and scheduled stop on a disposable two-port process.
+- Verified the local app signature and launched the app from the extracted archive. The installation test uses a launchctl stub. The build is ad hoc signed for local use.
+
+A local run of `python3 scripts/measure.py` with 11 ports measured about 76 MiB resident memory for the Mac app after 22 seconds, 21 MiB for the terminal after 12 seconds and 15–16 MiB for the service with a client connected. Median list latency was 4.78 ms with the service and 30.83 ms with direct discovery. These are short samples from one Mac.
+
+For manual sign-off, check the popover from the real menu bar, open a sample file in the preferred editor, and verify VoiceOver navigation. The automated checks do not cover those workflows.
+
 ## Portside build history
 
 The paths, commands and checksums below describe earlier builds under the original name.

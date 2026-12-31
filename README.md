@@ -10,7 +10,7 @@ Lightkeeper is a macOS menu bar app and CLI for local development. Review Git ch
     <img src="docs/images/projects-git-light.png" width="760" alt="Lightkeeper desktop app with projects grouped by Git status. Snowshift has three changed files and a server on port 5173.">
   </picture><br>
   <a href="docs/images/menu-ports.png"><img src="docs/images/menu-ports.png" width="254" alt="The macOS menu bar shows a monochrome lighthouse and four ports. The open panel shows the purple app icon. Snowshift on port 5173 has 18 minutes left."></a>
-  <a href="docs/images/terminal.png"><img src="docs/images/terminal.png" width="502" alt="Lightkeeper CLI showing six listening ports, scheduled stops and Snowshift’s memory history."></a>
+  <a href="docs/images/terminal.png"><img src="docs/images/terminal.png" width="502" alt="Lightkeeper CLI showing four listening ports, scheduled stops and Snowshift’s memory history."></a>
 </p>
 
 ## Quick start
@@ -22,7 +22,7 @@ make build-app
 ./build/lightkeeper --demo
 ```
 
-Press **Tab** to switch between Ports and Projects, **?** for help and **q** to quit.
+Press **Tab** to cycle through Ports, Projects and Files. Use **?** for help and **q** to quit.
 
 Using `Lightkeeper.zip`? Skip the build and replace `./build/` with `./` in the commands below.
 

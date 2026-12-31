@@ -22,7 +22,7 @@ func stack() *state {
 
 func TestGrouping(t *testing.T) {
 	s := demo.Stack().S
-	rows := GroupedRows(s, "", 0)
+	rows := GroupedRows(s)
 	if len(rows) != 6 {
 		t.Fatal(len(rows))
 	}
@@ -32,14 +32,14 @@ func TestGrouping(t *testing.T) {
 		t.Fatal(r, g)
 	}
 	for _, order := range []int{1, 2} {
-		if got := GroupedRows(s, "", order)[0]; got.key() != r.key() {
+		if got := (portView{order: order, descending: order == 1}).groups(s, "")[0]; got.key() != r.key() {
 			t.Fatal("unexpected group order", order, got)
 		}
 	}
-	if got := GroupedRows(s, ":5173", 0); len(got) != 1 || got[0].ID != "demo-snowshift" {
+	if got := (portView{}).groups(s, ":5173"); len(got) != 1 || got[0].ID != "demo-snowshift" {
 		t.Fatal(got)
 	}
-	if got := GroupedRows(s, "410", 0); len(got) != 1 || len(got[0].Group.Ports) != 9 || got[0].Group.Timed != 0 {
+	if got := (portView{}).groups(s, "410"); len(got) != 1 || len(got[0].Group.Ports) != 9 || got[0].Group.Timed != 0 {
 		t.Fatal(got)
 	}
 }
@@ -83,6 +83,7 @@ func TestHideProtectedBeforeGrouping(t *testing.T) {
 	protected.Root = visible.Root
 	s.Targets = []model.Target{visible, protected}
 	m.grouped = true
+	m.folds.collapsed = true
 	m.accept(s, "DEMO")
 	if m.sel().Group == nil || m.sel().Group.Protected != 1 {
 		t.Fatal("missing mixed group")
@@ -107,13 +108,13 @@ func TestGroupBoundaries(t *testing.T) {
 	a, b := s.Targets[6], s.Targets[7]
 	b.Root = model.Ptr("/other/snowshift")
 	s.Targets = []model.Target{a, b}
-	if got := GroupedRows(s, "", 0); len(got) != 2 {
+	if got := GroupedRows(s); len(got) != 2 {
 		t.Fatal("different worktrees merged")
 	}
 	a.Root = nil
 	b.Root = nil
 	s.Targets = []model.Target{a, b}
-	if got := GroupedRows(s, "", 0); len(got) != 2 || got[0].Group.Processes != 1 || got[1].Group.Processes != 1 {
+	if got := GroupedRows(s); len(got) != 2 || got[0].Group.Processes != 1 || got[1].Group.Processes != 1 {
 		t.Fatal("unrelated processes merged")
 	}
 	a.Owner = "Python"
@@ -123,7 +124,7 @@ func TestGroupBoundaries(t *testing.T) {
 	b.RSS = nil
 	b.Protected = model.Ptr("shared")
 	s.Targets = []model.Target{a, b}
-	row := GroupedRows(s, "repo", 0)[0]
+	row := (portView{}).groups(s, "repo")[0]
 	if row.Owner != "repo" || row.Group == nil || row.Group.Protected != 1 || row.Memory() != "96 MiB+" || len(row.Group.Members) != 10 || len(row.Group.Ports) != 9 {
 		t.Fatal(row)
 	}
@@ -146,6 +147,10 @@ func TestGroupControls(t *testing.T) {
 		}
 	}
 	press("g")
+	if !m.sel().child || m.sel().Port != 5173 {
+		t.Fatal("grouping lost the selected port")
+	}
+	press("G")
 	if m.sel().Group == nil {
 		t.Fatal("selected listener lost")
 	}

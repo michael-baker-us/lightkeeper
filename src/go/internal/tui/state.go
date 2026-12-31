@@ -28,6 +28,10 @@ type refresh struct {
 type done struct{ message string }
 type tick time.Time
 type state struct {
+	portView
+	tab                                       dashboardTab
+	files                                     fileState
+	folds                                     groupState
 	work                                      workspaceState
 	ctx                                       context.Context
 	sim                                       *demo.Demo
@@ -41,9 +45,8 @@ type state struct {
 	rows                                      []Row
 	grouped, fullProcess, hideProtected       bool
 	readOnly, enablingLive                    bool
-	expanded                                  map[string]bool
 	member                                    string
-	idx, order, w, h                          int
+	idx, w, h                                 int
 	status, mode, input, query, prior, notice string
 	until                                     time.Time
 	draft                                     model.Request
@@ -64,6 +67,10 @@ func Run(ctx context.Context, sim *demo.Demo, read Read, write Write, opts Optio
 	if sim != nil {
 		m.accept(sim.S, "DEMO")
 		m.selectRow("demo-snowshift/5173")
+		if m.sel().child {
+			m.member = m.sel().key()
+			m.selectRow(m.sel().groupKey())
+		}
 		m.sample()
 	}
 	_, e := tea.NewProgram(m,
@@ -115,7 +122,7 @@ func (m *state) selectRow(key string) bool {
 			m.idx = i
 			return true
 		}
-		if r.Group != nil && !m.expanded[r.key()] {
+		if r.Group != nil && !m.folds.open(r.key()) {
 			for _, child := range r.Group.Members {
 				if child.key() == key {
 					m.member = key
@@ -131,7 +138,7 @@ func (m *state) selectRow(key string) bool {
 func (m *state) filter() {
 	old := m.sel()
 	q := m.query
-	if m.mode == "find" {
+	if m.mode == "find" && m.tab == portsTab {
 		q = m.input
 	}
 	m.list = m.s
@@ -141,7 +148,7 @@ func (m *state) filter() {
 	if m.grouped {
 		m.rows = m.groupedRows(q)
 	} else {
-		m.rows = Rows(m.list, q, m.order)
+		m.rows = m.portView.rows(m.list, q)
 	}
 	if m.selectRow(old.key()) || old.Group == nil {
 		return
@@ -232,7 +239,9 @@ func (m *state) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case v.err != nil || lost:
 			m.status = "STALE"
 			m.readOnly = true
-			m.clear()
+			if m.draft.Target != "" {
+				m.clear()
+			}
 			if v.err != nil {
 				m.feedback(v.err.Error())
 			}
@@ -250,9 +259,18 @@ func (m *state) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.feedback(v.s.Notice)
 		}
 		m.enablingLive = false
-		if m.work.active && !m.work.busy && !m.work.updated.IsZero() && !m.list.Partial && m.status != "STALE" {
+		if m.tab == projectsTab && !m.work.busy && !m.work.updated.IsZero() && !m.list.Partial && m.status != "STALE" {
 			w := project.Workspace{Projects: m.work.items, Hidden: m.work.hidden, HiddenFolders: m.work.hiddenFolders}
 			m.work.replace(w.WithListeners(m.list))
+		}
+	case fileResult:
+		m.files.busy = false
+		if v.err != nil {
+			m.files.err = model.Clean(v.err.Error())
+		} else {
+			m.files.err = ""
+			m.files.items = v.items
+			m.files.rebuild()
 		}
 	case gitInspectionResult:
 		if m.work.inspection == v.target {

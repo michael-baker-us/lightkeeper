@@ -1,10 +1,10 @@
- ◐ LIGHTKEEPER   15 ports  /  1.66 GiB  /  3 timed               DEMO  16:00:00
+ ◐ LIGHTKEEPER   15 ports  /  1.66 GiB  /  3 scheduled           DEMO  16:00:00
 
-╭─ Grouped by repo ─────────────────────────────────────── sort 1–4/16 · port ─╮
-│   PORT   PROJECT     PROCESS       RSS     now  30     60   90m  STOP        │
+╭─ Ports · All [by project] ────────────────────────────────── 1–4/16 · port↑ ─╮
+│   PORT   OWNER       PROCESS       RSS     now  30     60   90m  STOPS       │
 │ ──────────────────────────────────────────────────────────────────────────── │
 │   :3000  Postie      node          286M    ━━━━━━━━━●┄┄┄┄┄┄┄┄┄┄  42m left    │
-│   - Snowshift     10 ports 3 procs 582M    ━━━━●┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  Next 18m    │
+│   ▾ Snowshift     10 ports 3 procs 582M    ━━━━●┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  Next 18m    │
 │ ›│ :4100 Snowshift   PID 8442      96M     ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄∞  No limit    │
 │  │                   snowshift-background-worker-service                     │
 │  │ :4101 Snowshift   PID 8442      96M     ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄∞  No limit    │
@@ -20,5 +20,5 @@
 ╰─────────────────────────────────────╯ ╰──────────────────────────────────────╯
 
  ← collapse · Enter details   ·   Next stop  Snowshift :5173  ·  16:18:00
- ↑↓ move  Tab views  / find  s sort  g flat  p compact  h hide protected
- l lease  c curfew  r release  x stop  ? help  q quit
+ ↑↓ move  Tab projects  / find  F filter  s sort  S reverse  g flat  p compact
+ h hide protected  l lease  c curfew  r release  x stop  ? help  q quit

@@ -34,7 +34,7 @@ type Status struct {
 func (s Status) Summary() string {
 	switch {
 	case s.Pending:
-		return "—"
+		return "Not checked"
 	case s.Error != "":
 		return s.Error
 	case s.Conflicts > 0:
