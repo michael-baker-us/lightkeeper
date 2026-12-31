@@ -83,6 +83,13 @@ func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
 		return tea.Quit
 	}
 	m.notice = ""
+	if m.work.active || (key == "tab" && (m.mode == "" || m.mode == "detail")) {
+		if m.s.Schema == 0 {
+			return nil
+		}
+		m.clear()
+		return m.workspaceKey(key)
+	}
 	if key == "esc" {
 		if m.mode == "find" {
 			m.clear()

@@ -9,6 +9,8 @@ import (
 
 	"portside/internal/demo"
 	"portside/internal/model"
+	"portside/internal/project"
+	"portside/internal/transport"
 )
 
 type Options struct {
@@ -26,6 +28,7 @@ type refresh struct {
 type done struct{ message string }
 type tick time.Time
 type state struct {
+	work                                      workspaceState
 	ctx                                       context.Context
 	sim                                       *demo.Demo
 	read                                      Read
@@ -86,7 +89,18 @@ func (m *state) scan() tea.Cmd {
 	return func() tea.Msg { s, state, err := read(ctx, start); return refresh{s, state, err} }
 }
 
-func (m *state) Init() tea.Cmd { return tea.Batch(timer(), m.scan()) }
+func (m *state) Init() tea.Cmd {
+	var warm tea.Cmd
+	if m.sim == nil && !m.readOnly {
+		ctx := m.ctx
+		warm = func() tea.Msg {
+			// A workspace request reports any discovery error in its own view.
+			_, _ = project.Index(ctx, transport.Home(), false)
+			return nil
+		}
+	}
+	return tea.Batch(timer(), m.scan(), warm)
+}
 func (m *state) sel() Row {
 	if len(m.rows) == 0 {
 		return Row{}
@@ -236,6 +250,36 @@ func (m *state) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.feedback(v.s.Notice)
 		}
 		m.enablingLive = false
+		if m.work.active && !m.work.busy && !m.work.updated.IsZero() && !m.list.Partial && m.status != "STALE" {
+			w := project.Workspace{Projects: m.work.items, Hidden: m.work.hidden, HiddenFolders: m.work.hiddenFolders}
+			m.work.replace(w.WithListeners(m.list))
+		}
+	case gitInspectionResult:
+		if m.work.inspection == v.target {
+			v.target.setResult(v, m.now)
+		}
+	case visibilityResult:
+		m.work.busy = false
+		if v.err != nil {
+			m.feedback(model.Clean(v.err.Error()))
+			return m, nil
+		}
+		return m, m.readWorkspace()
+	case workspaceResult:
+		m.work.busy = false
+		if v.err != nil {
+			m.work.err = model.Clean(v.err.Error())
+			return m, nil
+		}
+		if m.sim != nil {
+			m.work.demoVisibility(v.workspace.Projects)
+		} else {
+			m.work.hidden = v.workspace.Hidden
+			m.work.hiddenFolders = v.workspace.HiddenFolders
+		}
+		m.work.replace(v.workspace.Projects)
+		m.work.err = ""
+		m.work.updated = m.now
 	case actionResult:
 		m.feedback(string(v))
 	case done:

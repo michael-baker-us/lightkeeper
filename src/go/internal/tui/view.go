@@ -40,6 +40,7 @@ func (m *state) footer() []string {
 			m.c(" h toggle protected   * network binding", cyan),
 			m.c(" o browser   y copy URL/address   f Finder", cyan),
 			m.c(actions, cyan),
+			m.c(" Tab projects", cyan),
 			m.c(" Space freeze RSS   Esc back   q quit", dim),
 		}
 	}
@@ -127,7 +128,7 @@ func (m *state) footer() []string {
 	if m.hideProtected {
 		protectionLabel = "show protected"
 	}
-	actions := [][2]string{{"↑↓", move}, {"/", "find"}, {"s", "sort"}, {"g", groupLabel}, {"p", processLabel}, {"h", protectionLabel}}
+	actions := [][2]string{{"↑↓", move}, {"Tab", "views"}, {"/", "find"}, {"s", "sort"}, {"g", groupLabel}, {"p", processLabel}, {"h", protectionLabel}}
 	if m.sim == nil && !m.busy {
 		mode := "live"
 		if m.writable() {
@@ -186,35 +187,39 @@ func (m *state) render() string {
 		col = gold
 	}
 	lines := []string{m.span(head, m.paint.style(" "+status+" ", col, sel, true)+m.c(m.now.Format(" 15:04:05 "), dim), w)}
-	footer := m.footer()
-	if h >= 23 {
-		lines = append(lines, "")
-	}
-	spare := h - len(lines) - len(footer) - 4
-	cols := m.columns()
-	available := spare - m.processHeight(m.sel(), cols.process)
-	if available < 0 && m.mode == "" {
-		// Keep the full name visible in short windows before dropping any
-		// controls needed to review or confirm an action.
-		spare += len(footer) - 1
-		footer = []string{m.c(" p compact   ? help   q quit", dim)}
-		if m.processHeight(m.sel(), cols.process) > spare {
-			footer = []string{m.c(" Enlarge to see full name · p compact · q quit", gold)}
+	if m.work.active {
+		lines = append(lines, m.workspaceLines()...)
+	} else {
+		footer := m.footer()
+		if h >= 23 {
+			lines = append(lines, "")
 		}
+		spare := h - len(lines) - len(footer) - 4
+		cols := m.columns()
+		available := spare - m.processHeight(m.sel(), cols.process)
+		if available < 0 && m.mode == "" {
+			// Keep the full name visible in short windows before dropping any
+			// controls needed to review or confirm an action.
+			spare += len(footer) - 1
+			footer = []string{m.c(" p compact   ? help   q quit", dim)}
+			if m.processHeight(m.sel(), cols.process) > spare {
+				footer = []string{m.c(" Enlarge to see full name · p compact · q quit", gold)}
+			}
+		}
+		panels := m.panels(available)
+		if len(panels) > available {
+			panels = nil
+		}
+		n := max(1, spare-len(panels))
+		if spare > 0 {
+			lines = append(lines, m.table(n, cols)...)
+			lines = append(lines, panels...)
+		}
+		if len(lines)+len(footer) < h && h >= 23 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, footer...)
 	}
-	panels := m.panels(available)
-	if len(panels) > available {
-		panels = nil
-	}
-	n := max(1, spare-len(panels))
-	if spare > 0 {
-		lines = append(lines, m.table(n, cols)...)
-		lines = append(lines, panels...)
-	}
-	if len(lines)+len(footer) < h && h >= 23 {
-		lines = append(lines, "")
-	}
-	lines = append(lines, footer...)
 	for len(lines) < h {
 		lines = append(lines, "")
 	}

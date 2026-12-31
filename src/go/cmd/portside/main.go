@@ -34,6 +34,13 @@ const usage = `portside [--read-only | --demo | --demo=stack] [--group] [--full-
 portside ls [--group | --json] [--hide-protected]
 portside inspect PORT [--target ID] [--json]
 portside {lease PORT 45m | at PORT HH:MM | release PORT | stop PORT} [--target ID --yes]
+portside {projects | git} [--json] [--hide-protected] [--show-hidden]
+portside git details PATH [--json]
+portside git fetch PATH REMOTE DESTINATION --yes
+portside {pin | unpin | hide | unhide} [PATH]
+portside rescan
+portside folders [add PATH | remove PATH | exclude PATH | include PATH | reset]
+portside folders {hide | unhide} PATH
 portside doctor
 portside daemon
 
@@ -49,7 +56,7 @@ func run(args []string) int {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var sim *demo.Demo
-	var yes, jsonMode bool
+	var yes, jsonMode, showHidden, workspaceMode bool
 	var options tui.Options
 	var id string
 	var rest []string
@@ -69,6 +76,10 @@ func run(args []string) int {
 			sim = demo.Stack()
 		case "--demo":
 			sim = demo.New()
+		case "--show-hidden":
+			showHidden = true
+		case "--workspace":
+			workspaceMode = true
 		case "--json":
 			jsonMode = true
 		case "--target":
@@ -84,11 +95,14 @@ func run(args []string) int {
 			rest = append(rest, args[i])
 		}
 	}
+	if (showHidden || workspaceMode) && (len(rest) != 1 || (rest[0] != "projects" && rest[0] != "git") || workspaceMode && !jsonMode) {
+		return fail(2, usage)
+	}
 	if options.ReadOnly && (sim != nil || jsonMode || yes || id != "" || len(rest) != 0) {
 		return fail(2, "--read-only is for the real dashboard only")
 	}
-	if options.HideProtected && len(rest) > 0 && rest[0] != "ls" {
-		return fail(2, "--hide-protected is available for the dashboard and ls only")
+	if options.HideProtected && len(rest) > 0 && rest[0] != "ls" && rest[0] != "projects" && rest[0] != "git" {
+		return fail(2, "--hide-protected is available for the dashboard, ls, projects and git only")
 	}
 	if options.FullProcess && (jsonMode || len(rest) > 0 && rest[0] != "ls") {
 		return fail(2, "--full-process is available for the dashboard and plain ls only")
@@ -96,8 +110,26 @@ func run(args []string) int {
 	if options.Grouped && (jsonMode || len(rest) > 0 && rest[0] != "ls") {
 		return fail(2, "--group is available for the dashboard and plain ls only")
 	}
+	if len(rest) > 1 && rest[0] == "git" && sim == nil && id == "" && !options.HideProtected {
+		return gitAction(ctx, rest[1:], jsonMode, yes)
+	}
 	if len(rest) > 0 && sim == nil && !jsonMode {
 		switch rest[0] {
+		case "rescan":
+			if len(args) == 1 {
+				return folders(ctx, rest)
+			}
+			return fail(2, usage)
+		case "folders":
+			if !yes && id == "" {
+				return folders(ctx, rest)
+			}
+			return fail(2, usage)
+		case "pin", "unpin", "hide", "unhide":
+			if !yes && id == "" {
+				return projectPreference(rest)
+			}
+			return fail(2, usage)
 		case "doctor":
 			if len(args) == 1 {
 				return doctor(ctx, os.Stdout)
@@ -128,7 +160,7 @@ func run(args []string) int {
 	}
 	p := 0
 	switch rest[0] {
-	case "ls":
+	case "ls", "projects", "git":
 		if len(rest) != 1 || id != "" {
 			return fail(2, usage)
 		}
@@ -155,6 +187,9 @@ func run(args []string) int {
 	}
 	if options.HideProtected {
 		s = s.WithoutProtected()
+	}
+	if rest[0] == "projects" || rest[0] == "git" {
+		return workspace(ctx, s, rest[0] == "git", jsonMode, showHidden, workspaceMode)
 	}
 	now := s.At.In(s.Location())
 	if p != 0 {

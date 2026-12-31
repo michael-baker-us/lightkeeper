@@ -19,30 +19,36 @@ struct Desktop: View {
           && (item.listener?.groupID == selected || item.members.contains { $0.id == selected })
       } ?? list.first
     VStack(spacing: 0) {
-      GeometryReader { g in
-        let wide = g.size.width >= 810
-        HStack(spacing: 0) {
-          if wide || !showDetail || active == nil {
-            browser(
-              list, empty: listeners.isEmpty, wide: wide,
-              room: wide && active != nil ? g.size.width - 321 : g.size.width)
-          }
-          if let active, wide || showDetail {
-            Divider()
-            VStack(alignment: .leading, spacing: 0) {
-              if !wide {
-                Button { showDetail = false } label: {
-                  Label("All listeners", systemImage: "chevron.left")
-                    .font(Panel.control).frame(height: Panel.target).contentShape(Rectangle())
-                }.buttonStyle(.plain).foregroundStyle(Color.brand)
-                  .padding(.horizontal, 14).padding(.top, 6)
-              }
-              if let listener = active.listener {
-                Inspector(row: listener).id(listener.id + String(store.session))
-              } else {
-                GroupInspector(item: active)
-              }
-            }.frame(width: wide ? 320 : nil).background(.primary.opacity(0.035))
+      if store.desktopSection != .ports {
+        WorkspaceList(query: query, compact: false) { row in
+          store.inspectionRequest = row.id
+        }
+      } else {
+        GeometryReader { g in
+          let wide = g.size.width >= 810
+          HStack(spacing: 0) {
+            if wide || !showDetail || active == nil {
+              browser(
+                list, empty: listeners.isEmpty, wide: wide,
+                room: wide && active != nil ? g.size.width - 321 : g.size.width)
+            }
+            if let active, wide || showDetail {
+              Divider()
+              VStack(alignment: .leading, spacing: 0) {
+                if !wide {
+                  Button { showDetail = false } label: {
+                    Label("All listeners", systemImage: "chevron.left")
+                      .font(Panel.control).frame(height: Panel.target).contentShape(Rectangle())
+                  }.buttonStyle(.plain).foregroundStyle(Color.brand)
+                    .padding(.horizontal, 14).padding(.top, 6)
+                }
+                if let listener = active.listener {
+                  Inspector(row: listener).id(listener.id + String(store.session))
+                } else {
+                  GroupInspector(item: active)
+                }
+              }.frame(width: wide ? 320 : nil).background(.primary.opacity(0.035))
+            }
           }
         }
       }
@@ -51,11 +57,16 @@ struct Desktop: View {
         let count = Set(rows.map(\.port)).count
         Text("\(count) port\(count == 1 ? "" : "s")").monospacedDigit()
       }
-    }.searchable(text: $query, prompt: "Port, repo or process")
+    }
+    .toolbar {
+      ToolbarItem(placement: .principal) { WorkspaceTabs(section: $store.desktopSection) }
+    }
+    .searchable(text: $query, prompt: store.desktopSection == .ports ? "Port, repo or process" : "Project, branch or port")
       .onChange(of: list.map(\.id), initial: true) { selected = active?.id }
       .onChange(of: store.inspectionRequest, initial: true) {
         guard let id = store.inspectionRequest else { return }
         store.inspectionRequest = nil
+        store.desktopSection = .ports
         guard let row = listeners.first(where: { $0.id == id }) else { return }
         if !row.matches(query) { query = "" }
         if !filter.allows(row.target) { filter = .all }

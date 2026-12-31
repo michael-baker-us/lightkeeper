@@ -31,9 +31,10 @@ build/Portside.icns: $(PACKAGING)/Icon.swift
 	$(SWIFT) $< build/Portside.iconset
 	iconutil -c icns build/Portside.iconset -o $@
 
-build-app: build/Portside.icns
+build-app: build-cli build/Portside.icns
 	$(SWIFT) build --package-path $(MAC) -c release
-	mkdir -p $(APP)/MacOS $(APP)/Resources
+	mkdir -p $(APP)/MacOS $(APP)/Resources $(APP)/Helpers
+	cp $(CLI) $(APP)/Helpers/portside
 	cp $(MAC)/.build/release/Portside $(APP)/MacOS/
 	cp $(PACKAGING)/Info.plist $(APP)/
 	cp build/Portside.icns $(APP)/Resources/

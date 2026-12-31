@@ -58,10 +58,12 @@ struct ProtectedVisibility: View {
 struct ViewButton: View {
   @EnvironmentObject var store: Store
   @Binding var showing: Bool
+  var projects = false
 
   var body: some View {
     let options = store.display
-    let changed = options.grouped || options.fullProcess || options.column != .port || !options.ascending
+    let changed = projects ? store.projectDisplay != ProjectDisplay()
+      : options.grouped || options.fullProcess || options.column != .port || !options.ascending
     Button { showing.toggle() } label: {
       HStack(spacing: 4) {
         Image(systemName: "slider.horizontal.3")
@@ -70,7 +72,7 @@ struct ViewButton: View {
       }
       .font(Panel.control).foregroundStyle(showing || changed ? Color.brand : Color.detail)
       .frame(height: Panel.target).contentShape(Rectangle())
-    }.buttonStyle(.plain).help("Sort, group and show full process names")
+    }.buttonStyle(.plain).help(projects ? "Sort and group projects" : "Sort, group and show full process names")
       .accessibilityLabel("View options").accessibilityValue(showing ? "Expanded" : "Collapsed")
   }
 }
@@ -80,7 +82,7 @@ struct ViewOptions: View {
   var body: some View {
     HStack(spacing: 8) {
       Text("Sort by").foregroundStyle(Color.detail)
-      SortControls()
+      SortControls(column: $store.display.column, ascending: $store.display.ascending)
       Spacer(minLength: 0)
       Toggle("Group", isOn: $store.display.grouped)
         .help("Group by repository").accessibilityLabel("Group by repository")
@@ -90,31 +92,32 @@ struct ViewOptions: View {
   }
 }
 
-struct SortControls: View {
-  @EnvironmentObject var store: Store
+struct SortControls<Field: RawRepresentable & CaseIterable & Hashable>: View where Field.RawValue == String {
+  @Binding var column: Field
+  @Binding var ascending: Bool
 
   var body: some View {
-    let ascending = store.display.ascending
-    let field = store.display.column.rawValue
+    let field = column.rawValue
     HStack(spacing: 4) {
       Menu {
-        Picker("Sort by", selection: $store.display.column) {
-          ForEach(Column.allCases, id: \.self) { column in
+        // labelsHidden() also hides the individual inline menu titles on macOS.
+        Picker("Sort by", selection: $column) {
+          ForEach(Array(Field.allCases), id: \.self) { column in
             Text(column.rawValue).tag(column)
           }
-        }.pickerStyle(.inline).labelsHidden()
+        }.pickerStyle(.inline)
       } label: {
         HStack(spacing: 4) {
           Text(field)
           Image(systemName: "chevron.down").font(Panel.chevron)
             .accessibilityHidden(true)
-        }.panelControl(width: Panel.fieldWidth)
+        }.panelControl(width: field == ProjectSort.activity.rawValue ? 88 : Panel.fieldWidth)
       }
       .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)
       .accessibilityLabel("Sort by").accessibilityValue(field)
       .help("Sort by \(field). Choose a different field.")
 
-      Button { store.display.ascending.toggle() } label: {
+      Button { ascending.toggle() } label: {
         Image(systemName: ascending ? "arrow.up" : "arrow.down")
           .font(Panel.icon).foregroundStyle(Color.brand)
           .panelControl(width: Panel.target)

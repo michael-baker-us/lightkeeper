@@ -20,5 +20,5 @@
 ╰─────────────────────────────────────╯ ╰──────────────────────────────────────╯
 
  ← collapse · Enter details   ·   Next stop  Snowshift :5173  ·  16:18:00
- ↑↓ move  / find  s sort  g flat  p compact  h hide protected  l lease
- c curfew  r release  x stop  ? help  q quit
+ ↑↓ move  Tab views  / find  s sort  g flat  p compact  h hide protected
+ l lease  c curfew  r release  x stop  ? help  q quit

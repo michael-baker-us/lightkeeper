@@ -62,3 +62,33 @@ struct RevealDirectory: View {
     }
   }
 }
+
+struct FolderActions: View {
+  @EnvironmentObject private var store: Store
+  let path: String
+
+  var body: some View {
+    Group {
+      Button("Finder") { open(nil) }.help("Show project in Finder")
+      Button("Terminal") { open("com.apple.Terminal") }.help("Open Terminal here")
+      if NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.microsoft.VSCode") != nil {
+        Button("VS Code") { open("com.microsoft.VSCode") }.help("Open project in Visual Studio Code")
+      }
+    }.disabled(store.snapshot?.source == "demo")
+  }
+
+  private func open(_ bundle: String?) {
+    var isDirectory: ObjCBool = false
+    guard path.hasPrefix("/"), FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory),
+      isDirectory.boolValue else { store.message = "Directory unavailable"; return }
+    let url = URL(fileURLWithPath: path, isDirectory: true)
+    guard let bundle else { NSWorkspace.shared.activateFileViewerSelecting([url]); return }
+    guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else {
+      store.message = "Application unavailable"
+      return
+    }
+    NSWorkspace.shared.open([url], withApplicationAt: app, configuration: .init()) { _, error in
+      if let error { DispatchQueue.main.async { store.message = error.localizedDescription } }
+    }
+  }
+}

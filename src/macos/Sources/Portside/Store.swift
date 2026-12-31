@@ -2,6 +2,20 @@ import SwiftUI
 
 @MainActor final class Store: ObservableObject {
   @Published var display = DisplayOptions()
+  @Published var projectDisplay = ProjectDisplay()
+  @Published var projects: [Project] = []
+  @Published var projectPreferencesLoaded = false
+  @Published var hiddenProjects = Set<String>()
+  @Published var hiddenFolders = Set<String>()
+  @Published var showHiddenProjects = false
+  @Published var searchFolders: [String] = []
+  @Published var excludedFolders: [String] = []
+  @Published var automaticFolders = true
+  @Published var loadingProjects = false
+  @Published var projectError: String?
+  @Published var gitDetails = [String: GitDetailState]()
+  @Published var projectsUpdated: Date?
+  @Published var desktopSection = SectionMode.ports
   @Published var inspectionRequest: Listener.ID?
   @Published var snapshot: Snapshot?
   @Published var connected = false
@@ -31,6 +45,11 @@ import SwiftUI
       connected = true
     } else {
       connect()
+      // Warm the path cache without checking Git status or waiting for the service.
+      // Opening the workspace retries and reports any error to the user.
+      DispatchQueue.global(qos: .utility).async {
+        _ = try? WorkspaceClient.run(["folders", "index"])
+      }
     }
   }
   func visible(_ key: String, _ value: Bool) {

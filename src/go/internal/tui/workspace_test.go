@@ -1,0 +1,302 @@
+package tui
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"portside/internal/model"
+	"portside/internal/project"
+)
+
+func TestWorkspaceNavigation(t *testing.T) {
+	m := stack()
+	m.ctx = context.Background()
+	press := func(code rune) {
+		_, cmd := m.Update(tea.KeyPressMsg{Code: code})
+		if cmd != nil {
+			m.Update(cmd())
+		}
+	}
+	press(tea.KeyTab)
+	if !strings.Contains(m.render(), "Projects") || !strings.Contains(m.render(), "snowshift") {
+		t.Fatal(m.render())
+	}
+	if !strings.Contains(m.render(), "↓4 origin/main") || !strings.Contains(m.render(), "3 changes") || !strings.Contains(m.render(), "Tab ports") {
+		t.Fatal(m.render())
+	}
+	press(tea.KeyTab)
+	if m.work.active || !strings.Contains(m.render(), "Listeners") {
+		t.Fatal(m.render())
+	}
+	press(tea.KeyTab)
+	for _, w := range []int{46, 60, 80, 120} {
+		m.w = w
+		for _, line := range strings.Split(m.render(), "\n") {
+			if width(line) != w {
+				t.Fatal(line)
+			}
+		}
+	}
+	press(tea.KeyDown)
+	press(tea.KeyDown)
+	if !strings.Contains(m.render(), "↑2") || !strings.Contains(m.render(), "2 modified") {
+		t.Fatal(m.render())
+	}
+	press('x')
+	if m.draft.Target != "" {
+		t.Fatal("project targeted")
+	}
+	press(tea.KeyEnter)
+	if m.work.active || m.sel().Port != 4100 {
+		t.Fatal(m.render())
+	}
+}
+
+func TestWorkspaceHideReveal(t *testing.T) {
+	m := stack()
+	m.ctx = context.Background()
+	key := func(k string) {
+		if cmd := m.key(tea.KeyPressMsg{Text: k}); cmd != nil {
+			m.Update(cmd())
+		}
+	}
+	key("tab")
+	project := m.work.items[0]
+	n := len(m.work.rows)
+	key("H")
+	if len(m.work.rows) != n-1 || m.work.rows[0].Path == project.Path {
+		t.Fatal("not hidden")
+	}
+	key("tab")
+	key("tab")
+	if len(m.work.rows) != n-1 {
+		t.Fatal("Projects lost visibility setting")
+	}
+	key("h")
+	if len(m.work.rows) != n || !m.work.rows[0].Hidden {
+		t.Fatal("not revealed")
+	}
+	key("H")
+	key("h")
+	if len(m.work.rows) != n || m.work.rows[0].Hidden || m.hideProtected {
+		t.Fatal("not restored")
+	}
+}
+
+func TestProjectViewControls(t *testing.T) {
+	m := stack()
+	w := &m.work
+	w.active = true
+	a := project.Project{Name: "api", Path: "/a/team/api", Branch: "main", Pinned: true}
+	b := project.Project{Name: "web", Path: "/a/team/web", Branch: "main", Ports: []int{80, 81}, RSS: model.Ptr(uint64(5))}
+	c := project.Project{Name: "web", Path: "/b/team/web", Ports: []int{3000}, RSS: model.Ptr(uint64(10))}
+	hidden := project.Project{Name: "hidden", Path: "/other/hidden", Hidden: true}
+	w.replace([]project.Project{a, b, c, hidden})
+	press := func(key string) {
+		t.Helper()
+		if cmd := m.workspaceKey(key); cmd != nil {
+			t.Fatalf("%s invoked a command", key)
+		}
+	}
+	press("down")
+	for i := 0; i < 4; i++ {
+		press("s")
+	}
+	press("S")
+	if w.rows[0].Path != b.Path || w.index != 0 || w.count != 3 {
+		t.Fatal(w.rows, w.index)
+	}
+	press("s")
+	if w.rows[0].Path != c.Path || w.rows[1].Path != b.Path || w.rows[2].Path != a.Path || w.index != 1 {
+		t.Fatal(w.rows, w.index)
+	}
+	press("g")
+	if len(w.rows) != 5 || w.rows[0].group != "/a/team" || w.rows[0].count != 2 || w.rows[3].group != "/b/team" || w.rows[w.index].Path != b.Path {
+		t.Fatal(w.rows)
+	}
+	press("left")
+	press("f")
+	if w.index != 0 || len(w.rows) != 3 || w.count != 3 || len(w.hiddenFolders) != 0 {
+		t.Fatal(w.rows)
+	}
+	press("enter")
+	if len(w.rows) != 5 || w.index != 0 {
+		t.Fatal(w.rows)
+	}
+	press("down")
+	b.RSS = model.Ptr(uint64(30))
+	a.RSS = model.Ptr(uint64(80))
+	w.replace([]project.Project{a, b, c, hidden})
+	if w.rows[w.index].Path != b.Path || w.index != 2 {
+		t.Fatal("selection changed during refresh", w.rows)
+	}
+	for _, widthLimit := range []int{46, 60, 80, 120} {
+		m.w = widthLimit
+		for _, line := range strings.Split(m.render(), "\n") {
+			if width(line) != m.w {
+				t.Fatal(line)
+			}
+		}
+	}
+	press("g")
+	if w.rows[0].title() != "Running" || w.rows[0].count != 2 {
+		t.Fatal(w.rows)
+	}
+	press("g")
+	if w.rows[0].title() != "main" || w.rows[3].title() != "No branch" {
+		t.Fatal(w.rows)
+	}
+	press("g")
+	if w.rows[0].title() != "Local folders" {
+		t.Fatal(w.rows)
+	}
+	press("g")
+	if len(w.rows) != 3 || m.grouped || m.order != 0 {
+		t.Fatal("project controls affected Ports")
+	}
+}
+
+func TestHideFolderHeader(t *testing.T) {
+	m := stack()
+	m.ctx = context.Background()
+	press := func(key string) {
+		if cmd := m.workspaceKey(key); cmd != nil {
+			m.Update(cmd())
+		}
+	}
+	press("tab")
+	press("H") // a project remains independently hidden
+	press("g")
+	press("left")
+	press("H")
+	if len(m.work.rows) != 0 || len(m.work.hiddenFolders) != 1 {
+		t.Fatal(m.work.rows)
+	}
+	press("tab")
+	press("tab")
+	if len(m.work.rows) != 0 {
+		t.Fatal("Projects revealed a hidden folder")
+	}
+	press("h")
+	if len(m.work.rows) < 2 || !m.work.rows[0].header() || !m.work.rows[0].Hidden {
+		t.Fatal(m.work.rows)
+	}
+	press("down")
+	press("H")
+	if !strings.Contains(m.notice, "Hidden by folder") || len(m.work.hiddenFolders) != 1 {
+		t.Fatal(m.notice)
+	}
+	press("up")
+	press("H")
+	press("h")
+	if len(m.work.hiddenFolders) != 0 || m.work.count != len(m.work.items)-1 {
+		t.Fatal(m.work.rows)
+	}
+	press("g")
+	press("H")
+	if len(m.work.hiddenFolders) != 0 {
+		t.Fatal("hid activity group")
+	}
+}
+
+func TestProjectGitControls(t *testing.T) {
+	m := stack()
+	w := &m.work
+	w.active = true
+	w.replace([]project.Project{
+		{Name: "local", Path: "/local", Ports: []int{1234}},
+		{Name: "pending", Path: "/pending", Git: &project.Status{Pending: true}},
+		{Name: "error", Path: "/error", Git: &project.Status{Error: "Unavailable"}},
+		{Name: "clean", Path: "/clean", Git: &project.Status{Ahead: 3}, Pinned: true},
+		{Name: "dirty", Path: "/dirty", Git: &project.Status{Changed: 12}},
+		{Name: "conflict", Path: "/conflict", Git: &project.Status{Changed: 2, Conflicts: 1}},
+		{Name: "hidden", Path: "/hidden", Hidden: true, Git: &project.Status{Changed: 10}},
+	})
+	for projectSorts[w.view.order] != "changes" {
+		m.workspaceKey("s")
+	}
+	if w.rows[0].Name != "clean" || w.rows[2].Name != "dirty" {
+		t.Fatal(w.rows)
+	}
+	m.workspaceKey("S")
+	if w.rows[0].Name != "dirty" || w.rows[2].Name != "clean" {
+		t.Fatal(w.rows)
+	}
+	for range len(projectGroups) - 1 {
+		m.workspaceKey("g")
+	}
+	for i, title := range gitGroups {
+		if w.rows[2*i].title() != title {
+			t.Fatal(w.rows)
+		}
+	}
+	m.workspaceKey("F")
+	if w.count != 1 || w.rows[1].Name != "local" {
+		t.Fatal(w.rows)
+	}
+	m.workspaceKey("F")
+	if w.count != 2 || w.rows[1].Name != "conflict" || w.rows[3].Name != "dirty" || !strings.Contains(m.render(), "Checks incomplete") {
+		t.Fatal(m.render())
+	}
+	m.workspaceKey("F")
+	if w.count != 1 || w.rows[1].Name != "clean" {
+		t.Fatal(w.rows)
+	}
+	m.workspaceKey("F")
+	if w.count != 6 {
+		t.Fatal(w.rows)
+	}
+}
+
+func TestGitInspection(t *testing.T) {
+	m := stack()
+	m.ctx = context.Background()
+	m.Update(m.workspaceKey("tab")())
+	m.workspaceKey("down")
+	m.workspaceKey("down")
+	if cmd := m.workspaceKey("d"); cmd != nil {
+		m.Update(cmd())
+	} else {
+		t.Fatal("no detail request")
+	}
+	for _, text := range []string{"Git details", "Improve project discovery", "README.md", "+70 −20", "2h ago"} {
+		if !strings.Contains(m.render(), text) {
+			t.Fatal(text, m.render())
+		}
+	}
+	m.h = 10
+	m.workspaceKey("pgdown")
+	if !strings.Contains(m.render(), "OverviewTests.swift") {
+		t.Fatal(m.render())
+	}
+	m.workspaceKey("esc")
+	if !m.work.active || m.work.inspection.open || m.workspaceKey("d") != nil {
+		t.Fatal("did not reuse details")
+	}
+	m.workspaceKey("r")
+	if m.work.inspection != nil {
+		t.Fatal("refresh did not clear cache")
+	}
+}
+func TestActivitySort(t *testing.T) {
+	w := workspaceState{}
+	for projectSorts[w.view.order] != "last activity" {
+		w.view.order++
+	}
+	w.replace([]project.Project{
+		{Name: "a", Path: "/local"},
+		{Name: "b", Path: "/recent", Git: &project.Status{Latest: &project.Commit{Timestamp: 100}}},
+		{Name: "c", Path: "/old", Git: &project.Status{Latest: &project.Commit{Timestamp: 50}}},
+	})
+	if w.rows[0].Name != "c" || w.rows[2].Name != "a" {
+		t.Fatal(w.rows)
+	}
+	w.view.descending = true
+	w.rebuild()
+	if w.rows[0].Name != "b" || w.rows[2].Name != "a" {
+		t.Fatal(w.rows)
+	}
+}

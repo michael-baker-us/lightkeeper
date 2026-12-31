@@ -2,9 +2,7 @@ package tui
 
 import (
 	"context"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -33,6 +31,9 @@ func (m *state) quickAction(key string, row Row) tea.Cmd {
 			return nil
 		}
 	}
+	if key == "f" {
+		return openFolder(m.ctx, row.Path(), key)
+	}
 	ctx := m.ctx
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
@@ -47,16 +48,6 @@ func (m *state) quickAction(key string, row Row) tea.Cmd {
 				return actionResult("Could not open browser")
 			}
 			return actionResult("Opened " + url)
-		case "f":
-			path := row.Path()
-			if !filepath.IsAbs(path) {
-				return actionResult("Directory unavailable")
-			}
-			info, err := os.Stat(path)
-			if err != nil || !info.IsDir() || exec.CommandContext(ctx, "/usr/bin/open", "-R", path).Run() != nil {
-				return actionResult("Could not reveal directory in Finder")
-			}
-			return actionResult("Revealed in Finder")
 		default:
 			address := row.CopyAddress(row.Port)
 			cmd := exec.CommandContext(ctx, "/usr/bin/pbcopy")

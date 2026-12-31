@@ -1,4 +1,4 @@
-// Package project reads only bounded, regular Git metadata. No hooks or Git subprocesses.
+// Package project resolves worktrees from metadata and reads status only on demand.
 package project
 
 import (
@@ -36,7 +36,7 @@ func read(path string) string {
 }
 func head(path string) string {
 	s, e := os.Lstat(path)
-	if e != nil || !s.Mode().IsRegular() {
+	if e != nil || !s.Mode().IsRegular() || dataless(s) {
 		return ""
 	}
 	mu.Lock()
@@ -69,7 +69,7 @@ func Resolve(dir string) (string, string) {
 		if os.IsNotExist(e) {
 			continue
 		}
-		if e != nil {
+		if e != nil || dataless(st) {
 			return "", ""
 		}
 		if st.Mode().IsRegular() {

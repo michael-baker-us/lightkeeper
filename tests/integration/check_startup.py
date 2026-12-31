@@ -43,7 +43,7 @@ class Dashboard:
 
 with tempfile.TemporaryDirectory(dir="/tmp") as root:
     def home(name):
-        return dict(os.environ, TERM="xterm-256color", NO_COLOR="1", PORTSIDE_HOME=root + "/" + name)
+        return dict(os.environ, TERM="xterm-256color", NO_COLOR="1", HOME=root, PORTSIDE_HOME=root + "/" + name)
 
     def socket(env):
         return Path(env["PORTSIDE_HOME"]) / "portside.sock"

@@ -63,6 +63,19 @@ for finish in (b'q',b'\x03',signal.SIGINT):
         assert b"Snowshift" in start
     if stack:
         assert b"Grouped by repo" in start and b"10 ports" in start
+        assert b"Projects" in send(b"\t")
+        inspection=send(b"d")
+        assert b"Git details" in inspection and b"Recent commits" in inspection
+        assert b"Projects" in send(b"d")
+        assert b"name" in send(b"s")
+        send(b"S")
+        assert b"Developer" in send(b"g")
+        assert b"collapse" in send(b"\x1b[D")
+        assert b"snowshift" in send(b"\x1b[C")
+        assert b"Running" in send(b"F")
+        assert b"Changed" in send(b"F")
+        assert b"Pinned" in send(b"F")
+        assert b"Grouped by repo" in send(b"\t")
         assert b"Select a port" in send(b"x")
         unfolded=send(b"\r")
         assert b":4100" in unfolded and b"snowshift-background-worker-service" in unfolded

@@ -19,6 +19,235 @@ final class PortsideTests: XCTestCase {
       partial: false, targets: s.targets + [worker], notice: nil)
   }
 
+  private func exampleProjects(_ s: Snapshot) -> [Project] {
+    s.targets.compactMap { target in
+      guard let path = target.projectRoot, let branch = target.branch else { return nil }
+      let changed = target.owner == "Snowshift"
+      return Project(name: target.owner, path: path, branch: branch, pinned: changed,
+        git: GitStatus(upstream: "origin/" + branch, ahead: changed ? 2 : 0, behind: 0,
+          changed: changed ? 3 : 0, staged: 0, modified: changed ? 2 : 0,
+          untracked: changed ? 1 : 0, conflicts: 0, error: nil,
+          latest: GitCommit(hash: "a82f31c", subject: changed ? "Improve project discovery" : "Update build settings",
+            author: "Casey Lee", timestamp: s.capturedAt.timeIntervalSince1970 - (changed ? 7200 : 86400)),
+          remote: GitRemote(name: "origin", destination: "https://github.com/demo/repo.git",
+            web: "https://github.com/demo/repo", canFetch: true)), ports: target.ports,
+        processes: 1, rssBytes: target.rssBytes)
+    }
+  }
+
+  private func discoveredProject() throws -> Project {
+    let data = Data("""
+      {"name":"library","path":"/Users/demo/repos/team/library","pinned":false,
+       "discovered":true,"branch":"develop","ports":[],"processes":0,"rssBytes":null,
+       "git":{"pending":true,"upstream":"","ahead":0,"behind":0,"changed":0,
+              "modified":0,"staged":0,"untracked":0,"conflicts":0}}
+      """.utf8)
+    return try JSONDecoder().decode(Project.self, from: data)
+  }
+
+  func testProjectViewOptions() throws {
+    func project(_ path: String, _ branch: String, _ ports: [Int], _ rss: UInt64?, pin: Bool = false) -> Project {
+      Project(name: (path as NSString).lastPathComponent, path: path, branch: branch,
+        pinned: pin, git: nil, ports: ports, processes: ports.isEmpty ? 0 : 1,
+        rssBytes: rss, discovered: true)
+    }
+    let a = project("/a/team/web", "main", [3040, 9020], 40)
+    let b = project("/b/team/web", "", [5173], 80)
+    let c = project("/a/team/api", "dev", [], nil, pin: true)
+    let projects = [b, c, a]
+    func sorted(_ column: ProjectSort, _ ascending: Bool = true) -> [String] {
+      ProjectDisplay(column: column, ascending: ascending).sections(projects).flatMap(\.items).map(\.path)
+    }
+    XCTAssertEqual(sorted(.priority), [c.path, a.path, b.path])
+    XCTAssertEqual(sorted(.name, false), [b.path, a.path, c.path])
+    XCTAssertEqual(sorted(.folder), [c.path, a.path, b.path])
+    XCTAssertEqual(sorted(.branch, false), [a.path, c.path, b.path])
+    XCTAssertEqual(sorted(.memory), [a.path, b.path, c.path])
+    XCTAssertEqual(sorted(.memory, false), [b.path, a.path, c.path])
+    XCTAssertEqual(sorted(.ports, false), [a.path, b.path, c.path])
+    let groups = ProjectDisplay(column: .folder, ascending: false, grouping: .folder).sections(projects)
+    XCTAssertEqual(groups.map(\.id), ["/b/team", "/a/team"])
+    XCTAssertEqual(groups.map(\.running), [1, 1])
+    XCTAssertEqual(groups.last?.items.map(\.path), [a.path, c.path])
+    XCTAssertEqual(ProjectDisplay(grouping: .activity).sections(projects).map(\.title), ["Running", "Idle"])
+    XCTAssertEqual(ProjectDisplay(grouping: .branch).sections(projects).map(\.title), ["dev", "main", "No branch"])
+  }
+
+  @MainActor func testGitDetailCacheAndActivity() throws {
+    let s = try Snapshot.example()
+    let store = Store(preview: s)
+    let projects = try exampleProjects(s) + [discoveredProject()]
+    let ordered = ProjectDisplay(column: .activity, ascending: false).sections(projects)[0].items
+    XCTAssertTrue(ordered.first?.pinned == true)
+    XCTAssertNil(ordered.last?.git?.latest)
+    let p = ordered[0]
+    XCTAssertEqual(p.git?.latest?.age(s.capturedAt), "2h ago")
+    XCTAssertTrue(store.gitDetails.isEmpty)
+    store.loadGitDetails(p)
+    guard case .ready(let details) = store.gitDetails[p.path] else { return XCTFail("Missing details") }
+    XCTAssertEqual(details.files.count, 3)
+    XCTAssertEqual(details.total?.added, 70)
+    XCTAssertEqual(details.commits.first?.hash, "a82f31c")
+    XCTAssertNil(GitChange(path: "../outside", code: "M", openable: true, lines: nil).file(in: "/tmp/project"))
+    if let tool = ProcessInfo.processInfo.environment["PORTSIDE_TEST_CLI"] {
+      let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+      defer { try? FileManager.default.removeItem(at: root) }
+      _ = try WorkspaceClient.run(["init", "-q", root.path], helper: URL(fileURLWithPath: "/usr/bin/git"))
+      try Data("hello".utf8).write(to: root.appendingPathComponent("a file.txt"))
+      let data = try WorkspaceClient.run(["git", "details", root.path, "--json"], helper: URL(fileURLWithPath: tool))
+      let decoded = try JSONDecoder().decode(GitDetails.self, from: data)
+      XCTAssertEqual(decoded.files.first?.path, "a file.txt")
+      XCTAssertNotNil(decoded.files.first?.file(in: root.path))
+      XCTAssertTrue(decoded.commits.isEmpty)
+    }
+  }
+
+  @MainActor func testProjectGitViews() throws {
+    XCTAssertEqual(SectionMode.allCases, [.projects, .ports])
+    let s = try Snapshot.example()
+    let store = Store(preview: s)
+    let pending = try discoveredProject()
+    var idle = pending
+    idle.git = GitStatus(upstream: "", ahead: 0, behind: 0, changed: 12, staged: 1,
+      modified: 9, untracked: 2, conflicts: 0, error: nil)
+    var projects = exampleProjects(s)
+    let pinned = try XCTUnwrap(projects.first { $0.pinned })
+    projects.append(idle)
+    store.projects = projects
+    let changed = store.projectList().matches.filter(ProjectFilter.changed.allows)
+    XCTAssertEqual(Set(changed.map(\.path)), [idle.path, pinned.path])
+    XCTAssertFalse(ProjectFilter.running.allows(idle))
+    store.toggleHidden(idle)
+    XCTAssertEqual(store.projectList().matches.filter(ProjectFilter.changed.allows).map(\.path), [pinned.path])
+    store.showHiddenProjects = true
+    XCTAssertEqual(store.projectList().matches.filter(ProjectFilter.changed.allows).count, 2)
+    var failed = pending
+    failed.git = .refreshNeeded
+    var local = pending
+    local.git = nil
+    var conflicted = pending
+    conflicted.git = GitStatus(upstream: "origin/main", ahead: 2, behind: 0, changed: 1, staged: 0,
+      modified: 0, untracked: 0, conflicts: 1, error: nil)
+    let rows = projects + [pending, failed, local, conflicted]
+    let groups = ProjectDisplay(grouping: .gitStatus).sections(rows)
+    XCTAssertEqual(groups.map(\.title), ["Conflicts", "Changed", "Clean", "Not checked", "Unavailable", "Local folders"])
+    XCTAssertTrue(ProjectFilter.changed.allows(conflicted))
+    for ascending in [true, false] {
+      let sorted = ProjectDisplay(column: .changes, ascending: ascending).sections(rows)[0].items
+      XCTAssertEqual(sorted.prefix(6).compactMap { $0.git?.changeCount },
+        ascending ? [0, 0, 0, 1, 3, 12] : [12, 3, 1, 0, 0, 0])
+      XCTAssertTrue(sorted.suffix(3).allSatisfy { $0.git?.changeCount == nil && !ProjectFilter.changed.allows($0) })
+    }
+  }
+
+  @MainActor func testHiddenFolderIncludesLiveAndPinnedProjects() throws {
+    let s = try Snapshot.example()
+    let store = Store(preview: s)
+    let idle = try discoveredProject()
+    store.projects = exampleProjects(s) + [idle]
+    let pinned = try XCTUnwrap(store.projects.first { $0.pinned })
+    let folder = pinned.folder
+    let ports = store.rows.map(\.id)
+    store.toggleHidden(pinned)
+    store.setFolderHidden(folder, hidden: true)
+    XCTAssertNil(store.hiddenFolder(containing: folder + "-old/other"))
+    XCTAssertEqual(store.hiddenFolder(containing: folder + "/team/web"), folder)
+    XCTAssertEqual(store.projectList().hiddenCount, 4)
+    XCTAssertEqual(store.projectList().matches.map(\.path), [idle.path])
+    store.projects = [idle]
+    XCTAssertEqual(store.projectList().hiddenCount, 4)
+    store.showHiddenProjects = true
+    XCTAssertEqual(store.projectList().matches.count, 5)
+    store.projects = exampleProjects(s) + [idle]
+    store.setFolderHidden(folder, hidden: false)
+    store.showHiddenProjects = false
+    XCTAssertEqual(store.projectList().hiddenCount, 1)
+    XCTAssertTrue(store.hiddenProjects.contains(pinned.path))
+    XCTAssertTrue(store.projects.first { $0.path == pinned.path }?.pinned == true)
+    XCTAssertEqual(store.rows.map(\.id), ports)
+  }
+
+  @MainActor func testHiddenProjectAcrossViewsAndLiveUpdates() throws {
+    let s = try Snapshot.example()
+    let store = Store(preview: s)
+    store.projects = exampleProjects(s)
+    let p = try XCTUnwrap(store.projects.first { $0.pinned })
+    let ports = store.rows.map(\.id)
+    store.toggleHidden(p)
+    XCTAssertEqual(store.projectList().hiddenCount, 1)
+    XCTAssertTrue(store.projectList(query: "5173").matches.isEmpty)
+    XCTAssertTrue(store.projectList().matches.filter(ProjectFilter.pinned.allows).isEmpty)
+    store.projects = []
+    XCTAssertFalse(store.projectList().matches.contains { $0.path == p.path })
+    store.projects = exampleProjects(s)
+    store.showHiddenProjects = true
+    XCTAssertEqual(store.projectList(query: "5173").matches.first?.path, p.path)
+    store.toggleHidden(p)
+    XCTAssertFalse(store.showHiddenProjects)
+    XCTAssertEqual(store.projectList().hiddenCount, 0)
+    XCTAssertEqual(store.projectList().matches.first { $0.pinned }?.path, p.path)
+    XCTAssertEqual(store.rows.map(\.id), ports)
+  }
+
+  @MainActor func testIdleProjectsAndFilters() throws {
+    let s = try Snapshot.example()
+    let store = Store(preview: s)
+    store.projects = try exampleProjects(s) + [discoveredProject()]
+    let all = store.projectList().matches
+    XCTAssertEqual(all.count, 5)
+    XCTAssertEqual(all.filter(ProjectFilter.running.allows).count, 4)
+    XCTAssertEqual(all.filter(ProjectFilter.pinned.allows).count, 1)
+    let idle = try XCTUnwrap(all.first { $0.matches("team/library") })
+    XCTAssertEqual(idle.portCount, "Idle")
+    XCTAssertEqual(idle.git?.summary, "Not checked")
+    XCTAssertEqual(idle.discovered, true)
+    store.snapshot?.targets.removeAll()
+    XCTAssertEqual(store.projectList().matches.count, 2)
+  }
+
+  @MainActor func testLiveProjectSummary() throws {
+    let s = try multiPortSnapshot()
+    let store = Store(preview: s)
+    let pending = try XCTUnwrap(store.projectList().matches.first { $0.ports.contains(5173) })
+    XCTAssertEqual(pending.git?.error, "Refresh Git")
+    store.projects = exampleProjects(try Snapshot.example())
+    let item = try XCTUnwrap(store.projectList().matches.first { $0.ports.contains(5173) })
+    XCTAssertEqual(item.ports, [4100, 4101, 5173])
+    XCTAssertEqual(item.memory, "438 MiB")
+    XCTAssertEqual(item.processes, 2)
+    store.snapshot?.targets.removeAll()
+    XCTAssertEqual(store.projectList().matches.count, 1)
+    XCTAssertEqual(store.projectList().matches.first?.portCount, "Idle")
+  }
+
+  func testWorkspace() throws {
+    let snapshot = try Snapshot.example()
+    let p = try XCTUnwrap(exampleProjects(snapshot).first { $0.pinned })
+    XCTAssertTrue(p.matches("5173"))
+    XCTAssertTrue(p.matches("HOLLOW"))
+    XCTAssertTrue(p.includes(snapshot.rows[1]))
+    XCTAssertEqual(p.git?.summary, "3 changes")
+    XCTAssertEqual(p.memory, "342 MiB")
+    if let tool = ProcessInfo.processInfo.environment["PORTSIDE_TEST_CLI"] {
+      let data = try WorkspaceClient.run(["--demo=stack", "projects", "--json"],
+        helper: URL(fileURLWithPath: tool))
+      let projects = try JSONDecoder().decode([Project].self, from: data)
+      let snow = try XCTUnwrap(projects.first { $0.ports.contains(5173) })
+      XCTAssertEqual(snow.ports.count, 10)
+      XCTAssertEqual(snow.memory, "582 MiB")
+      XCTAssertEqual(snow.git?.ahead, 2)
+      let payload = try WorkspaceClient.run(["--demo=stack", "git", "--json", "--workspace"],
+        helper: URL(fileURLWithPath: tool))
+      let workspace = try JSONDecoder().decode(WorkspaceSnapshot.self, from: payload)
+      XCTAssertEqual(workspace.projects.map(\.path), projects.map(\.path))
+      XCTAssertTrue(workspace.hidden.isEmpty)
+      XCTAssertTrue(workspace.hiddenFolders.isEmpty)
+      XCTAssertTrue(workspace.folders.isEmpty)
+      XCTAssertTrue(workspace.exclusions.isEmpty)
+    }
+  }
+
   func testBindingsAndQuickActions() throws {
     for address in ["127.0.0.1", "127.0.0.2", "::1", "::ffff:127.0.0.1"] {
       XCTAssertFalse(Endpoint(address: address, port: 80).networkBound, address)
@@ -257,7 +486,7 @@ final class PortsideTests: XCTestCase {
       NSHostingView(rootView: view.environmentObject(store)).fittingSize
     }
     let filters = size(ListenerFilters(filter: .constant(.all)))
-    let sort = size(SortControls())
+    let sort = size(SortControls(column: .constant(Column.rss), ascending: .constant(true)))
     let options = size(ViewOptions())
     let shield = size(ProtectedVisibility(filter: .constant(.all)))
     let action = size(Button("Set curfew") {}.buttonStyle(PanelButtonStyle(primary: true)))
@@ -265,6 +494,11 @@ final class PortsideTests: XCTestCase {
       XCTAssertEqual(control.height, Panel.target, accuracy: 1)
     }
     XCTAssertGreaterThanOrEqual(Panel.target, 26)
+    store.projectDisplay = ProjectDisplay(column: .memory, ascending: false, grouping: .folder)
+    let groups = store.projectDisplay.sections(exampleProjects(snapshot))
+    let projectOptions = size(ProjectViewOptions(groups: groups, collapsed: .constant([])))
+    XCTAssertEqual(projectOptions.height, Panel.target, accuracy: 1)
+    XCTAssertLessThanOrEqual(projectOptions.width, 394 - 28)
     let addedHeight = size(MenuPanel(showingView: true)).height - size(MenuPanel()).height
     XCTAssertEqual(addedHeight, Panel.target, accuracy: 1)
     XCTAssertLessThanOrEqual(filters.width + shield.width + 6, 394 - 24)
@@ -277,6 +511,35 @@ final class PortsideTests: XCTestCase {
     let grouped = DisplayOptions(grouped: true).items(try multiPortSnapshot().rows, expanded: [])
     let group = try XCTUnwrap(grouped.first { $0.listener == nil })
     XCTAssertEqual(size(Status(group: group)), size(Status(t: group.members[0].target)))
+  }
+
+  @MainActor func testFinalProjectRowExpandsCompactList() throws {
+    _ = NSApplication.shared
+    let snapshot = try Snapshot.example()
+    let store = Store(preview: snapshot)
+    store.projects = try exampleProjects(snapshot) + [discoveredProject()]
+
+    func panelHeight(expanded: String?) -> CGFloat {
+      let host = NSHostingView(rootView: WorkspaceList(query: "", compact: true,
+        inspect: { _ in }, expanded: expanded).environmentObject(store).frame(width: 394))
+      host.frame = NSRect(origin: .zero, size: host.fittingSize)
+      let window = NSWindow(contentRect: host.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+      window.contentView = host
+      window.displayIfNeeded()
+      host.layoutSubtreeIfNeeded()
+      window.setContentSize(host.fittingSize)
+      host.layoutSubtreeIfNeeded()
+      return host.fittingSize.height
+    }
+
+    for grouping in ProjectGrouping.allCases {
+      store.projectDisplay.grouping = grouping
+      let groups = store.projectDisplay.sections(store.projectList().matches)
+      let last = try XCTUnwrap(groups.last?.items.last)
+      // At minimum the folder path and action controls must fit above the footer.
+      XCTAssertGreaterThanOrEqual(panelHeight(expanded: last.id) - panelHeight(expanded: nil),
+        Panel.row, grouping.rawValue)
+    }
   }
 
   @MainActor func testRender() throws {
@@ -319,6 +582,44 @@ final class PortsideTests: XCTestCase {
         MenuBarLabel(image: PortsideMark.dueSoon, count: 11, warning: "Stop due soon")
         MenuBarLabel(image: PortsideMark.unavailable, count: nil, warning: "Offline")
       }, "menu-bar", 272, 30)
+      store.projects = try exampleProjects(s) + [discoveredProject()]
+      try render(MenuPanel(section: .projects), "projects", 394)
+      store.hiddenProjects = [try XCTUnwrap(s.rows[1].target.projectRoot)]
+      try render(MenuPanel(section: .projects), "projects-hidden", 394)
+      store.projectDisplay = ProjectDisplay(column: .ports, ascending: false, grouping: .folder)
+      try render(MenuPanel(section: .projects, showingProjectView: true), "project-folders", 394)
+      try render(WorkspaceList(query: "", compact: false, inspect: { _ in },
+        showingView: true), "project-folders-narrow", 490, 440)
+      let folder = try XCTUnwrap(store.projects.first { $0.pinned }?.folder)
+      store.setFolderHidden(folder, hidden: true)
+      try render(MenuPanel(section: .projects), "hidden-folder", 394)
+      store.showHiddenProjects = true
+      try render(WorkspaceList(query: "", compact: true, inspect: { _ in },
+        expanded: s.rows[1].target.projectRoot), "revealed-folder", 394)
+      store.setFolderHidden(folder, hidden: false)
+      store.showHiddenProjects = false
+      store.projectDisplay.grouping = .activity
+      try render(MenuPanel(section: .projects, showingProjectView: true), "project-activity", 394)
+      store.projectDisplay = ProjectDisplay()
+      store.showHiddenProjects = true
+      try render(WorkspaceList(query: "", compact: true, inspect: { _ in },
+        expanded: s.rows[1].target.projectRoot), "projects-revealed", 394)
+      store.hiddenProjects = []
+      store.showHiddenProjects = false
+      try render(WorkspaceList(query: "", compact: true, inspect: { _ in },
+        filter: .changed), "projects-changed", 394)
+      store.projectDisplay = ProjectDisplay(column: .changes, ascending: false, grouping: .gitStatus)
+      try render(MenuPanel(section: .projects, showingProjectView: true), "project-status", 394)
+      try render(WorkspaceList(query: "", compact: true, inspect: { _ in },
+        expanded: s.rows[1].target.projectRoot), "project-details", 394)
+      let repo = try XCTUnwrap(store.projects.first { $0.pinned })
+      store.loadGitDetails(repo)
+      try render(GitOverview(project: repo, status: try XCTUnwrap(repo.git), inspector: true,
+        filesOpen: true, historyOpen: true).padding(), "git-files", 390)
+      store.desktopSection = .projects
+      try render(Desktop(), "projects-desktop", 940, 530)
+      try render(Desktop(), "projects-small", 490, 440)
+      store.desktopSection = .ports
       try render(MenuPanel(expanded: s.rows[1].id), "menu", 394)
       try render(Desktop(selected: s.rows[1].id), "desktop", 940, 530)
       try render(Desktop(selected: s.rows.last?.id), "desktop-small", 810, 420)

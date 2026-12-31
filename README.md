@@ -1,6 +1,6 @@
 # Portside
 
-See which TCP ports are listening on your Mac, find the process and Git branch behind each one, and choose when it stops. Portside runs locally as your normal user.
+Find active projects, review local Git changes, see which TCP ports are listening on your Mac and choose when a process stops. Portside runs locally as your normal user.
 
 ## Try it
 
@@ -28,6 +28,77 @@ The demo starts at 16:00 in New York and selects Snowshift. Type `/snow`, Return
 The dashboard and commands that change a schedule or stop a process start the service on demand. It keeps enforcing schedules after you quit, then exits after 15 seconds without clients, scheduled work or pending stop checks. Restarting the service rechecks any saved deadlines, including overdue ones. A redirected invocation prints a plain list.
 
 Open the native app with `open build/Portside.app` while the service is running. The menu and desktop share the same service. For development, `./build/portside daemon` runs a foreground service until Ctrl-C. The optional login service is described below.
+
+## Projects
+
+**Ports** opens by default. In the menu bar or desktop window, choose **Projects** for running projects, local Git worktrees and pinned folders. **All** includes idle repositories. **Running** shows projects with visible listening ports. **Changed** shows worktrees with staged, modified, untracked or conflicted files, including idle repositories. **Pinned** shows your favorites. Expand a project to see its folder, change counts, upstream and listeners. Select a listener to inspect it in Ports, or open its folder in Finder, Terminal or VS Code when installed.
+
+Open **Projects → View** in the menu bar or desktop window. **Sort by** offers Priority (pinned, then running, then idle), Name, Folder, Branch, Ports (count), Memory, Changes (local Git change count) and Last activity (latest commit time). The arrow reverses the order. **Group by** offers Folder, Activity (running or idle), Branch, Git status and None. Folder groups use the complete parent path, so identically named folders stay separate. Click a group heading to fold it or the double chevron to fold or expand all groups. Search and filter changes reveal matching rows. The two Mac views share these settings for the session, independently of Ports.
+
+### Inspect a repository
+
+Select a project in the desktop window to see its Git status and running ports side by side with the list. The menu bar and narrow windows expand details inline. Each row shows the age of the latest commit on the checked-out branch. For recent commits first, choose **View → Sort by → Last activity** and the down arrow.
+
+- **↑** counts commits ahead of the local upstream ref. **↓** counts commits behind. Both together indicate diverging branches. A dashed circle means there is no upstream. Click the branch name in the inspector to copy it.
+- Open **Changed files** for the file list and additions and deletions. Totals cover net tracked text edits against HEAD. Binary files, unresolved conflicts and untracked content are excluded from line totals. Before the first commit only staged lines count. The summary groups untracked directories, and the expanded list counts individual files. The bar includes staged and unstaged edits to the same file in both categories.
+- **M** means modified, **A** added, **D** deleted, **R** renamed, **?** untracked and **!** conflicted. Two letters indicate both index and working tree changes. Click an available file to open it in VS Code.
+- Expand **Last commit** for the six most recent commits. Portside loads the file list and history together on request, with a four-second limit. Refresh to clear cached details.
+- **GitHub** or **GitLab** opens the repository page for recognized remotes. **Fetch…** asks before contacting the displayed remote and updating its remote-tracking branches. It leaves local branches and the working tree alone. Fetch supports standard HTTPS, SSH and absolute local paths. It runs noninteractively with a 25-second timeout. For custom transports, credentials or an unknown SSH host, use Git in Terminal and refresh Projects.
+
+### Project discovery
+
+Portside includes projects with visible listening ports anywhere on your Mac. It uses the Git root when available and otherwise uses the working directory of an unprotected process.
+
+On first launch, the Mac app and live dashboard look for Git worktrees throughout your home folder in the background. The read-only dashboard waits until you open Projects. Portside caches paths in the owner-only file `~/.portside/worktrees-v1.json`. Opening Projects checks the saved paths and reads Git status for visible worktrees. Discovery never runs on a timer.
+
+Use **Folders** (the folder-plus icon in the menu bar) in Projects.
+
+- **Rescan projects** finds new or moved repositories. A regular refresh reuses the cache.
+- **Add project…** pins one Git worktree anywhere, including on an external drive.
+- **Exclusions → Exclude folder…** skips a directory and its subfolders. Choose an excluded path to include it again. Running and pinned projects remain eligible.
+- **Search locations** lets you add or remove whole directory trees. Changes to locations or exclusions rebuild the index on the next workspace load. Upgrades preserve custom lists, including an empty list. Choose **Use home folder only** to restore the default search location.
+
+Portside skips `~/Library`, hidden directories including Trash, symlinks, cloud-only placeholders, inaccessible folders, and common app bundles, dependencies, caches and build output. It stops at a Git worktree, except for a home folder that tracks dotfiles. Discovery supports up to 4,096 worktrees. If a scan exceeds the limit, exclude large folders and rescan. The previous complete index stays on disk.
+
+**Hide a folder** using the eye icon on a folder heading in **Projects → View → Group by → Folder**, or right-click the heading and choose **Hide folder**. You can also use **Folders → Hide folder…** without grouping. This hides current and future projects in the entire subtree, including pins and running projects. Click the eye beside the hidden count to reveal them temporarily. Use the eye on the folder heading or **Folders → Hidden folders** to restore a folder. Separately hidden projects and subfolders stay hidden.
+
+To hide a project, right-click it and choose **Hide project**, or expand it and click **Hide**. The app, dashboard and both CLI reports share this preference. Click the eye button beside the hidden count to include hidden projects temporarily. Choose **Unhide** to restore one permanently. Hiding applies to the worktree path and leaves pins, files, ports and schedules alone. The protected port filter is independent.
+
+Pinned worktrees appear first by default. The menu, window and CLI share up to 64 pins in `~/.portside/projects.json`. **Unpin** removes only that bookmark. Active and automatically discovered projects stay listed unless hidden. Linked worktrees are separate projects. Memory counts each process once across its ports.
+
+```sh
+./build/portside projects
+./build/portside git details .  # One worktree, including files and recent history
+./build/portside git details . --json
+./build/portside git
+./build/portside git --json
+./build/portside rescan          # Find new and moved repositories
+./build/portside folders         # List locations and exclusions
+./build/portside folders hide ~/Downloads
+./build/portside folders unhide ~/Downloads
+./build/portside folders exclude ~/Downloads
+./build/portside folders include ~/Downloads
+./build/portside folders add /Volumes/Work
+./build/portside folders remove /Volumes/Work
+./build/portside folders reset   # Search the home folder only
+./build/portside hide .          # Hide this project across views and reports
+./build/portside projects --show-hidden
+./build/portside git --show-hidden
+./build/portside unhide .
+./build/portside pin .           # Bookmark this working tree
+./build/portside unpin .         # Remove its bookmark
+./build/portside --demo=stack projects
+```
+
+In the terminal dashboard press **Tab** to switch between Ports and Projects. Use **↑↓** to choose a project and **Return** to jump to its first visible port. **Esc** returns to Ports. Use **f** for Finder, **t** for Terminal and **v** for VS Code. In Projects, **H** (Shift-H) hides or restores the selected project, **h** toggles showing hidden projects, **r** refreshes the workspace and **R** (Shift-R) rescans for repositories. In Ports, **r** still releases a schedule.
+
+In the terminal **Projects** tab, press **F** (Shift-F) to cycle All, Running, Changed and Pinned. The selected project shows the latest commit and sync status under the list. Press **d** to inspect recent commits and changed files. Use **↑↓** to scroll and **d** or **Esc** to return. Use **s** to cycle sort fields, **S** to reverse direction and **g** to cycle folder, activity, branch, Git status and ungrouped views. Use **←** to collapse the current group and **→** to open it. **Return** on a group heading toggles it. Press **H** on a folder heading to hide or restore its subtree. Press **h** to reveal hidden rows first.
+
+The CLI also supports `portside git fetch PATH REMOTE DESTINATION --yes`. Use the exact `status.remote.name` and `status.remote.destination` from `git details PATH --json` after reviewing the destination. Portside rechecks the configured remote before fetching.
+
+Use **⌘R** or the refresh arrow in Projects to update Git status on Mac. In the terminal dashboard press **r**. For scripts, `portside git --json` checks all visible repositories. The quick `portside projects` report skips status checks on idle, unpinned repositories and marks them with `—` or `git.pending` in JSON. The bundled CLI reads status on demand via the system Git executable. There is no background Git poll or automatic fetch. Ahead and behind counts compare against locally stored upstream refs. Portside honors Git’s global ignore file (normally `~/.config/git/ignore`), including `XDG_CONFIG_HOME` and `core.excludesFile` overrides. Only the resolved ignore path is passed to the isolated status check. Status counts entries as reported by Git, including untracked directories. Submodule contents are excluded. A file may have staged and unstaged changes at once. The status check skips worktrees with local external clean filters or custom working directories, limits output to 1 MiB per command and times out after 1.5 seconds per worktree or 5 seconds overall. The ordinary port scan continues to read only branch metadata.
+
+After rebuilding, quit the previous Mac client from **… → Quit Portside** before reopening `build/Portside.app`. Use `make build-app` to include the matching command-line helper.
 
 ## Mac menu bar
 

@@ -3,11 +3,13 @@ import SwiftUI
 struct MenuPanel: View {
   @EnvironmentObject var store: Store
   @Environment(\.openWindow) var openWindow
+  @State var section = SectionMode.ports
   @State var expanded: String?
   @State var openGroups = Set<String>()
   @State var filter = Filter.all
   @State var query = ""
   @State var showingView = false
+  @State var showingProjectView = false
   @State private var searching = false
   @FocusState private var searchFocused: Bool
   @State private var measuredHeight: CGFloat?
@@ -25,17 +27,7 @@ struct MenuPanel: View {
             LinearGradient(colors: [.purple, .action, .indigo], startPoint: .topLeading,
               endPoint: .bottomTrailing), in: Panel.shape)
           .accessibilityHidden(true)
-        Text("Portside").font(Panel.title).fixedSize()
-        let count = Set(listeners.map(\.port)).count
-        ViewThatFits(in: .horizontal) {
-          if filter != .all || !query.isEmpty {
-            let matches = Set(rows.map(\.port)).count
-            Text("\(matches) of \(count) port\(count == 1 ? "" : "s")")
-            Text("\(matches)/\(count)").accessibilityLabel("\(matches) of \(count) ports")
-          } else {
-            Text("\(count) port\(count == 1 ? "" : "s")")
-          }
-        }.foregroundStyle(Color.detail).font(Panel.caption).monospacedDigit().lineLimit(1)
+        WorkspaceTabs(section: $section)
         Spacer(minLength: 0)
         Button {
           searching = true
@@ -44,8 +36,9 @@ struct MenuPanel: View {
           Image(systemName: "magnifyingglass").panelIcon()
             .foregroundStyle(searching || !query.isEmpty ? Color.brand : Color.detail)
         }.buttonStyle(.plain).keyboardShortcut("f")
-          .accessibilityLabel("Search ports").help("Search ports (⌘F)")
-        ViewButton(showing: $showingView)
+          .accessibilityLabel("Search").help("Search (⌘F)")
+        if section == .ports { ViewButton(showing: $showingView) }
+        if section == .projects { ViewButton(showing: $showingProjectView, projects: true) }
         Menu {
           SettingsLink { Text("Settings…") }.keyboardShortcut(",")
           Divider()
@@ -56,53 +49,63 @@ struct MenuPanel: View {
           .accessibilityLabel("More actions").help("Settings and Quit")
       }.padding(.horizontal, 12).padding(.top, 8)
       if searching || !query.isEmpty { searchField }
-      if showingView { ViewOptions().padding(.horizontal, 14).padding(.top, 2) }
-      HStack(spacing: 6) {
-        ListenerFilters(filter: $filter)
-        Spacer(minLength: 0)
-        ProtectedVisibility(filter: $filter)
-      }.padding(.leading, 8).padding(.trailing, 14).padding(.top, showingView ? 3 : 5)
-      Divider()
-      if listeners.isEmpty {
-        Empty()
-      } else if list.isEmpty {
-        NoMatches(query: $query, filter: $filter)
+      if section != .ports {
+        WorkspaceList(query: query, compact: true, menuOptions: showingProjectView) { row in
+          query = ""
+          filter = .all
+          openGroups.insert(row.groupID)
+          expanded = row.id
+          section = .ports
+        }
       } else {
-        ScrollViewReader { proxy in
-          ScrollView {
-            VStack(spacing: 0) {
-              ForEach(list) { item in
-                Group {
-                  if let row = item.listener {
-                    listenerRow(row, child: item.parent != nil)
-                  } else {
-                    Button {
-                      if !openGroups.insert(item.id).inserted { openGroups.remove(item.id) }
-                    } label: {
-                      MenuRowLabel {
-                        GroupRow(item: item, open: openGroups.contains(item.id), compact: true)
-                      }
-                    }.buttonStyle(.plain)
-                  }
-                }.padding(.horizontal, 4).padding(.vertical, 1).id(item.id)
-                if item.id != list.last?.id { Divider().padding(.horizontal, 12) }
+        if showingView { ViewOptions().padding(.horizontal, 14).padding(.top, 2) }
+        HStack(spacing: 6) {
+          ListenerFilters(filter: $filter)
+          Spacer(minLength: 0)
+          ProtectedVisibility(filter: $filter)
+        }.padding(.leading, 8).padding(.trailing, 14).padding(.top, showingView ? 3 : 5)
+        Divider()
+        if listeners.isEmpty {
+          Empty()
+        } else if list.isEmpty {
+          NoMatches(query: $query, filter: $filter)
+        } else {
+          ScrollViewReader { proxy in
+            ScrollView {
+              VStack(spacing: 0) {
+                ForEach(list) { item in
+                  Group {
+                    if let row = item.listener {
+                      listenerRow(row, child: item.parent != nil)
+                    } else {
+                      Button {
+                        if !openGroups.insert(item.id).inserted { openGroups.remove(item.id) }
+                      } label: {
+                        MenuRowLabel {
+                          GroupRow(item: item, open: openGroups.contains(item.id), compact: true)
+                        }
+                      }.buttonStyle(.plain)
+                    }
+                  }.padding(.horizontal, 4).padding(.vertical, 1).id(item.id)
+                  if item.id != list.last?.id { Divider().padding(.horizontal, 12) }
+                }
+              }.onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height.rounded(.up)
+              } action: {
+                measuredHeight = $0
               }
-            }.onGeometryChange(for: CGFloat.self) { proxy in
-              proxy.size.height.rounded(.up)
-            } action: {
-              measuredHeight = $0
+            }.frame(
+              height: min(
+                measuredHeight ?? CGFloat(list.count) * (Panel.row + 3) + (expanded == nil ? 0 : 68),
+                max(180, min(540, (NSScreen.main?.visibleFrame.height ?? 740) - 235)))
+            )
+            .onChange(of: expanded) {
+              if let expanded { DispatchQueue.main.async { proxy.scrollTo(expanded) } }
             }
-          }.frame(
-            height: min(
-              measuredHeight ?? CGFloat(list.count) * (Panel.row + 3) + (expanded == nil ? 0 : 68),
-              max(180, min(540, (NSScreen.main?.visibleFrame.height ?? 740) - 235)))
-          )
-          .onChange(of: expanded) {
-            if let expanded { DispatchQueue.main.async { proxy.scrollTo(expanded) } }
-          }
-          .onChange(of: measuredHeight) { before, after in
-            if let expanded, let before, let after, after > before {
-              DispatchQueue.main.async { proxy.scrollTo(expanded) }
+            .onChange(of: measuredHeight) { before, after in
+              if let expanded, let before, let after, after > before {
+                DispatchQueue.main.async { proxy.scrollTo(expanded) }
+              }
             }
           }
         }
@@ -110,12 +113,13 @@ struct MenuPanel: View {
       Divider()
       Health {
         Button {
-          store.inspectionRequest = expanded
+          store.desktopSection = section
+          store.inspectionRequest = section == .ports ? expanded : nil
           openWindow(id: "desktop")
           NSApp.activate(ignoringOtherApps: true)
         } label: {
           HStack(spacing: 4) {
-            Text(expanded == nil ? "Open Portside" : "Inspect port")
+            Text(section != .ports || expanded == nil ? "Open Portside" : "Inspect port")
             Image(systemName: "arrow.up.right").font(Panel.chevron)
           }.font(Panel.control).frame(height: Panel.target).contentShape(Rectangle())
         }.buttonStyle(.plain).foregroundStyle(Color.brand).keyboardShortcut("o")
@@ -136,7 +140,7 @@ struct MenuPanel: View {
   private var searchField: some View {
     HStack(spacing: 6) {
       Image(systemName: "magnifyingglass").font(Panel.control).foregroundStyle(Color.detail)
-      TextField("Port, repo or process", text: $query)
+      TextField(section == .ports ? "Port, repo or process" : "Project, branch or port", text: $query)
         .textFieldStyle(.plain).font(Panel.detail).frame(height: Panel.target)
         .focused($searchFocused)
         .onExitCommand { closeSearch() }
