@@ -1,0 +1,34 @@
+package model_test
+
+import (
+	"portside/internal/demo"
+	"portside/internal/model"
+	"testing"
+	"time"
+)
+
+func TestStats(t *testing.T) {
+	s := demo.Snapshot()
+	n, c, r := s.Stats()
+	if n != 6 || c != 3 || r != 1460<<20 {
+		t.Fatal(n, c, r>>20)
+	}
+	if model.Clean("\033]0;secret\007a\n\033[31mB\033[0m") != "aB" {
+		t.Fatal()
+	}
+}
+func TestClock(t *testing.T) {
+	for _, bad := range []string{"0m", "1.5m", "-1m", "5", "525601m", "8761h", "99999999999h", ""} {
+		if model.Duration(bad) != 0 {
+			t.Fatal(bad)
+		}
+	}
+	z := demo.Snapshot().Location()
+	for _, v := range [][3]string{{"2026-03-08T06:00:00Z", "02:30", ""}, {"2026-11-01T05:00:00Z", "01:30", "2026-11-01T05:30:00Z"}, {"2026-11-01T05:31:00Z", "01:30", "2026-11-01T06:30:00Z"}, {"2026-12-30T22:00:00Z", "17:00", "2026-12-31T22:00:00Z"}} {
+		now, _ := time.Parse(time.RFC3339, v[0])
+		d, e := model.Curfew(now.In(z), v[1])
+		if e != nil && v[2] != "" || e == nil && d.UTC().Format(time.RFC3339) != v[2] {
+			t.Fatal(v, d, e)
+		}
+	}
+}

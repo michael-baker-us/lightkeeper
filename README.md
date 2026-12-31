@@ -1,0 +1,111 @@
+# Portside
+
+See which TCP ports are listening on your Mac, find the process and Git branch behind each one, and choose when it stops. Portside runs locally as your normal user.
+
+## Try it
+
+With a built checkout, run the following from the repository root. In the extracted archive, use `./portside` and `./Portside.app` in place of the paths under `build/`.
+
+```sh
+build/portside --demo
+build/portside ls
+build/portside ls --json
+build/portside inspect 5173
+```
+
+The demo starts at 16:00 in New York and selects Snowshift. Type `/snow`, Return, then Return again to see both addresses. Press Esc, type `l45m` and Return to move the deadline to the midpoint of the track. Type `c18:00`, review the local day and offset, then Return. Press `r` to leave the process running. Press Esc to clear the filter and try `x` on PostgreSQL. Press `q` to quit. All demo changes disappear at exit.
+
+Run `build/portside` without flags for real listeners. Without the service, discovery works read-only. The direct scan has no access to persisted schedules. A redirected invocation prints a plain list. The service is required for the native app and all live schedule changes. To try it in the foreground, run this in a separate terminal and leave it open.
+
+```sh
+build/portside daemon
+```
+
+In another terminal, open the menu app or the live dashboard.
+
+```sh
+open build/Portside.app
+build/portside
+```
+
+Click the menu bar count, expand a row, or choose **Open Portside**. The desktop and menu share the same connection. Closing client windows leaves the service running. Ctrl-C in the daemon terminal stops enforcement. An offline service cannot enforce a deadline. On restart, overdue schedules are rechecked before use.
+
+## Keyboard
+
+| Keys | Action |
+|---|---|
+| ↑ ↓ or j k | Select a listener |
+| / | Filter by port, project, PID, command or branch |
+| s | Sort by port, memory or expiry |
+| Return | Expand details or confirm an edit |
+| l / c / r | Lease, Curfew or release to No limit |
+| x | Review a graceful stop. Only y confirms |
+| Space | Freeze only the memory chart |
+| ? / Esc / q | Help, cancel or back, quit |
+
+The scale runs from now to 90 minutes. An arrow marks a later deadline. A diamond marks a protected service. The chart keeps at most 60 two-second samples for the selection. Missing samples stay blank. Use `NO_COLOR=1` to disable colors and `PORTSIDE_ASCII=1` for ASCII drawing. The source checkout includes text captures in `src/go/internal/tui/testdata/`.
+
+## Scheduling
+
+These examples affect a **real** eligible listener. Check the owner, PID and every affected port before confirming.
+
+```sh
+build/portside lease 5173 45m
+build/portside at 5173 18:00
+build/portside release 5173
+build/portside stop 5173
+```
+
+**No limit** leaves the process alone. **Lease** counts whole minutes or hours from confirmation, from 1m through 8760h. **Curfew** resolves the next future local HH:MM once, rejects clock gaps and uses the first future occurrence in a repeated hour. Deadlines are absolute and include sleep. A new schedule replaces the previous one. Release removes it without sending a signal.
+
+A port is only a lookup key. For shared ports choose `--target ID` from `ls --json`. Unattended lease, at and stop require both `--target ID` and `--yes`. They authorize **all** current endpoints of that process. A timeout can mean the service already committed. Refresh before deciding again. Exit codes are 0 success, 1 runtime failure, 2 bad input, 3 missing or ambiguous owner, 4 protected or stale, and 5 service unavailable.
+
+## Safety and scope
+
+The Go service reads listening sockets using the system lsof and enriches each PID with Darwin process metadata. Git HEAD is read directly. Command summaries use a short allowlist and omit arguments. Observability depends on macOS permissions. System processes, databases, other users, ambiguous shared sockets and unverified runtimes are read-only. The initial eligibility list covers recognized local Node server.js, server.cjs and server.mjs entry points, Vite, Next dev and Python http.server. A wrapper, renamed process, path with spaces or supervisor may prevent recognition. Detection works independently of eligibility.
+
+The service checks the boot session, UID, PID, microsecond start time, executable path, working context, eligibility, revision and complete endpoint set. It persists a delivery marker before one SIGTERM to the verified positive PID. It never escalates, stops groups or follows replacements. There is a small race between final verification and PID signaling. Processes can ignore SIGTERM or restart under supervision. Check the reported outcome after five seconds.
+
+The private socket, lock and active schedules live under `~/.portside`. A corrupt store prevents startup. Preserve it for inspection and move it aside only if you intend to discard the schedules. For development set `PORTSIDE_HOME` to the same short absolute, private directory for all clients and the daemon. The app can be launched directly at `build/Portside.app/Contents/MacOS/Portside` to inherit this variable.
+
+## Repository map
+
+| Path | Contents |
+|---|---|
+| `src/go/cmd/portside/` | Command dispatch, live client operations and daemon startup |
+| `src/go/internal/model/`, `src/go/internal/demo/` | Shared Go types, time rules and the demo snapshot used by both languages |
+| `src/go/internal/discovery/`, `src/go/internal/project/` | Darwin process inspection, TCP listeners and Git metadata |
+| `src/go/internal/service/`, `src/go/internal/transport/` | Scheduling, persistence, Unix socket and wire protocol |
+| `src/go/internal/tui/` | Terminal state, input, styling, table and inspector |
+| `src/macos/` | Swift package with app entry point, shared store, service client, views and XCTest suite |
+| `packaging/` | App metadata, icon generator and per-user service installer |
+| `src/go/integration/` | Go test harness for disposable listeners and cross-client scheduling |
+| `tests/integration/` | PTY and archive checks used by the harness and Make targets |
+| `scripts/`, `docs/` | Performance measurement and implementation status |
+| `build/` | Generated binaries, app bundle, release archive and local evidence |
+
+Go unit tests and their `testdata/` directories live beside the code they exercise. Edit `src/go/internal/demo/snapshot.json` to update the shared demo, previews and fixture tests. Run `UPDATE=1 go -C src/go test -count=1 -run TestScreens ./internal/tui` to refresh terminal captures after intentional layout changes.
+
+## Build and test
+
+Run Make targets from the repository root. For direct tool use, run `go -C src/go test ./...` and `swift test --package-path src/macos`.
+
+Use macOS 14 or later with Xcode, Go 1.26 and cgo enabled. Tests also use Node.js, Git and Python 3. The release binaries need none of those development tools. First build downloads the pinned Go dependencies.
+
+```sh
+make build-cli
+make demo
+make test test-race
+make build-app test-app
+make test-cross
+make package
+make test-package
+```
+
+The cross-client test takes about 65 seconds. Its private service can signal only the two-port child started by the test. The ordinary Swift suite skips the socket case without a test service. The cross-client suite exercises it automatically. Packaging writes `build/Portside.zip`. `make test-package` builds the archive and checks installation in a temporary home with a stub for launchctl. Build and test targets do not install a LaunchAgent, publish, or sign for distribution.
+
+## Optional per-user service
+
+Stop any foreground daemon first. From the checkout use `make install-service`, or from the extracted package run `sh service.sh enable`. This installs the CLI at `~/Library/Application Support/Portside/portside` and registers `~/Library/LaunchAgents/local.portside.service.plist` for your login. Keep the app and CLI from the same release. No root privileges are required.
+
+Before uninstalling, review `ls --json`, release each outstanding target you want to cancel, and verify its schedule is none. Use `make disable-service` to unload the agent and remove the registration, or `make uninstall-service` to remove its executable too. In the archive use `sh service.sh disable` or `sh service.sh uninstall`. Quit and remove the app separately. These actions preserve `~/.portside`. A future service start may enforce retained schedules. Remove that directory only after stopping the service and deciding to discard its contents.

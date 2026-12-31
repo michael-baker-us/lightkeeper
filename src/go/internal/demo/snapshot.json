@@ -1,0 +1,153 @@
+{
+  "schema": 1,
+  "source": "demo",
+  "sequence": 10,
+  "capturedAt": "2026-12-30T21:00:00Z",
+  "zone": "America/New_York",
+  "partial": false,
+  "targets": [
+    {
+      "id": "demo-postie",
+      "revision": 3,
+      "owner": "Postie",
+      "pid": 7219,
+      "executable": "node",
+      "startedAt": "2026-12-30T19:42:00Z",
+      "rssBytes": 299892736,
+      "projectRoot": "/Users/demo/Developer/postie",
+      "branch": "main",
+      "endpoints": [
+        {
+          "transport": "tcp",
+          "address": "127.0.0.1",
+          "port": 3000
+        }
+      ],
+      "protectedReason": null,
+      "schedule": {
+        "mode": "lease",
+        "deadline": "2026-12-30T21:42:00Z"
+      }
+    },
+    {
+      "id": "demo-snowshift",
+      "revision": 3,
+      "owner": "Snowshift",
+      "pid": 8441,
+      "executable": "vite",
+      "startedAt": "2026-12-30T20:37:00Z",
+      "rssBytes": 358612992,
+      "projectRoot": "/Users/demo/Developer/snowshift",
+      "branch": "feat/hollow-crown",
+      "endpoints": [
+        {
+          "transport": "tcp",
+          "address": "127.0.0.1",
+          "port": 5173
+        },
+        {
+          "transport": "tcp",
+          "address": "::1",
+          "port": 5173
+        }
+      ],
+      "protectedReason": null,
+      "schedule": {
+        "mode": "lease",
+        "deadline": "2026-12-30T21:18:00Z"
+      }
+    },
+    {
+      "id": "demo-gridlock",
+      "revision": 3,
+      "owner": "Gridlock",
+      "pid": 9152,
+      "executable": "vite",
+      "startedAt": "2026-12-30T18:50:00Z",
+      "rssBytes": 432013312,
+      "projectRoot": "/Users/demo/Developer/gridlock",
+      "branch": "main",
+      "endpoints": [
+        {
+          "transport": "tcp",
+          "address": "127.0.0.1",
+          "port": 5174
+        }
+      ],
+      "protectedReason": null,
+      "schedule": {
+        "mode": "curfew",
+        "deadline": "2026-12-30T22:14:00Z"
+      }
+    },
+    {
+      "id": "demo-postgresql",
+      "revision": 3,
+      "owner": "PostgreSQL",
+      "pid": 806,
+      "executable": "postgres",
+      "startedAt": "2026-12-30T14:42:00Z",
+      "rssBytes": 234881024,
+      "projectRoot": null,
+      "branch": null,
+      "endpoints": [
+        {
+          "transport": "tcp",
+          "address": "127.0.0.1",
+          "port": 5432
+        }
+      ],
+      "protectedReason": "database",
+      "schedule": {
+        "mode": "none",
+        "deadline": null
+      }
+    },
+    {
+      "id": "demo-airplay",
+      "revision": 3,
+      "owner": "AirPlay",
+      "pid": 445,
+      "executable": "ControlCenter",
+      "startedAt": "2026-12-30T14:38:00Z",
+      "rssBytes": 71303168,
+      "projectRoot": null,
+      "branch": null,
+      "endpoints": [
+        {
+          "transport": "tcp",
+          "address": "0.0.0.0",
+          "port": 7000
+        }
+      ],
+      "protectedReason": "system",
+      "schedule": {
+        "mode": "none",
+        "deadline": null
+      }
+    },
+    {
+      "id": "demo-wildlife",
+      "revision": 3,
+      "owner": "Wildlife",
+      "pid": 3912,
+      "executable": "python",
+      "startedAt": "2026-12-30T20:09:00Z",
+      "rssBytes": 134217728,
+      "projectRoot": "/Users/demo/Developer/wildlife",
+      "branch": "feat/terrain",
+      "endpoints": [
+        {
+          "transport": "tcp",
+          "address": "127.0.0.1",
+          "port": 8080
+        }
+      ],
+      "protectedReason": null,
+      "schedule": {
+        "mode": "none",
+        "deadline": null
+      }
+    }
+  ]
+}

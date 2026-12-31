@@ -1,0 +1,182 @@
+package tui
+
+import (
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"portside/internal/model"
+)
+
+func (m *state) submit() tea.Cmd {
+	r := m.draft
+	label := map[string]string{"lease": "Lease set", "at": "Curfew set", "release": "No limit · still running", "stop": "Graceful stop requested"}[r.Op]
+	m.clear()
+	if m.sim != nil {
+		if e := m.sim.Apply(r); e != nil {
+			label = e.Message
+		} else if r.Op == "stop" {
+			label = "Stopped (demo)"
+		}
+		m.accept(m.sim.S, "DEMO")
+		m.feedback(label)
+		return nil
+	}
+	write := m.write
+	m.busy = true
+	return func() tea.Msg {
+		if e := write(r); e != nil {
+			return done{e.Message}
+		}
+		return done{label}
+	}
+}
+
+func (m *state) preview() (string, bool) {
+	if m.mode == "lease" {
+		sec := model.Duration(m.input)
+		if sec == 0 {
+			return "30m · 45m · 1h · 2h", false
+		}
+		return model.When(m.now, m.now.Add(time.Duration(sec)*time.Second)), true
+	}
+	if m.draft.Deadline != nil {
+		return model.When(m.now, *m.draft.Deadline), m.draft.Deadline.After(m.now)
+	}
+	d, e := model.Curfew(m.now, m.input)
+	if e != nil {
+		return e.Error(), false
+	}
+	return model.When(m.now, d), true
+}
+
+func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
+	key := k.String()
+	if k.Text != "" {
+		key = k.Text
+	}
+	if key == "ctrl+c" || key == "ctrl+d" || key == "q" && (m.w < 46 || m.h < 10) {
+		return tea.Quit
+	}
+	m.notice = ""
+	if key == "esc" {
+		if m.mode == "find" {
+			m.clear()
+			m.filter()
+			m.selectRow(m.prior)
+		} else if m.mode == "" {
+			m.query = ""
+			m.filter()
+		} else {
+			m.clear()
+		}
+		return nil
+	}
+	if m.mode == "stop" {
+		if key == "y" && m.scopeFits() {
+			return m.submit()
+		}
+		m.clear()
+		return nil
+	}
+	if m.mode == "find" || m.mode == "lease" || m.mode == "at" {
+		switch key {
+		case "enter":
+			if m.mode == "find" {
+				m.query = m.input
+				m.clear()
+				m.filter()
+				return nil
+			}
+			if m.draft.Deadline != nil && !m.draft.Deadline.After(m.now) {
+				d, err := model.Curfew(m.now, m.input)
+				if err == nil {
+					m.draft.Deadline = model.Ptr(d.UTC())
+				}
+				m.feedback("Preview passed · review again")
+				return nil
+			}
+			if _, ok := m.preview(); !ok || !m.scopeFits() {
+				return nil
+			}
+			m.draft.Seconds = model.Duration(m.input)
+			if m.mode == "at" && m.draft.Deadline == nil {
+				d, _ := model.Curfew(m.now, m.input)
+				m.draft.Deadline = model.Ptr(d.UTC())
+			}
+			return m.submit()
+		case "backspace", "ctrl+h":
+			if r := []rune(m.input); len(r) > 0 {
+				m.input = string(r[:len(r)-1])
+			}
+		default:
+			if len(m.input)+len(k.Text) <= 80 {
+				m.input += model.Clean(k.Text)
+			}
+		}
+		if m.mode == "find" {
+			m.filter()
+		}
+		if m.mode == "at" {
+			m.draft.Deadline = nil
+			if d, e := model.Curfew(m.now, m.input); e == nil {
+				m.draft.Deadline = model.Ptr(d.UTC())
+				m.draft.Zone = m.s.Zone
+			}
+		}
+		return nil
+	}
+	if key == "q" {
+		return tea.Quit
+	}
+	if m.mode == "help" {
+		m.clear()
+		return nil
+	}
+	cur := m.sel()
+	switch key {
+	case "?":
+		m.mode = "help"
+	case " ":
+		m.frozen = !m.frozen
+	case "s":
+		m.order = (m.order + 1) % 3
+		m.filter()
+	case "/":
+		m.mode = "find"
+		m.input = m.query
+		m.prior = cur.key()
+	case "up", "k", "down", "j":
+		if len(m.rows) > 0 {
+			delta := 1
+			if key == "up" || key == "k" {
+				delta = -1
+			}
+			m.idx = (m.idx + delta + len(m.rows)) % len(m.rows)
+		}
+	case "enter":
+		if m.mode == "detail" {
+			m.clear()
+		} else if cur.ID != "" {
+			m.mode = "detail"
+		}
+	case "l", "c", "r", "x":
+		if cur.ID == "" {
+			return nil
+		}
+		if cur.Protected != nil {
+			m.feedback("Protected · " + *cur.Protected)
+			return nil
+		}
+		if !m.writable() {
+			m.feedback("Read only · check the Portside service")
+			return nil
+		}
+		m.mode = map[string]string{"l": "lease", "c": "at", "r": "release", "x": "stop"}[key]
+		m.draft = model.Request{V: 1, ID: "terminal", Target: cur.ID, Revision: cur.Revision, Op: m.mode}
+		if key == "r" {
+			return m.submit()
+		}
+	}
+	return nil
+}

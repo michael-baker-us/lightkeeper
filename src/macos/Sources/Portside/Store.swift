@@ -1,0 +1,95 @@
+import SwiftUI
+
+@MainActor final class Store: ObservableObject {
+  @Published var snapshot: Snapshot?
+  @Published var connected = false
+  @Published var message = ""
+  @Published var writing = false
+  @Published var session = 0
+  private var current: Socket?
+  private var retry: Task<Void, Never>?
+  private var delay: UInt64 = 1
+  private var windows = Set<String>()
+  var usable: Bool { connected && snapshot?.partial == false && !writing }
+  var rows: [Listener] { snapshot?.rows ?? [] }
+  var now: Date { snapshot?.source == "demo" ? snapshot!.capturedAt : Date() }
+  init(preview: Snapshot? = nil) {
+    if let preview {
+      snapshot = preview
+      connected = true
+    } else {
+      connect()
+    }
+  }
+  func visible(_ key: String, _ value: Bool) {
+    let hidden = windows.isEmpty
+    if value { windows.insert(key) } else { windows.remove(key) }
+    if hidden != windows.isEmpty { connect() }
+  }
+  func connect() {
+    guard snapshot?.source != "demo" else { return }
+    retry?.cancel()
+    current?.cancel()
+    let channel = Socket()
+    current = channel
+    let request = Request(op: "subscribe", visible: !windows.isEmpty)
+    DispatchQueue.global(qos: .utility).async { [weak self] in
+      defer { channel.close() }
+      do {
+        try channel.open(request)
+        var id: String? = request.id
+        while true {
+          let s = try channel.read(Snapshot.self, id: id)
+          guard s.source == "live", s.schema == 1 else { throw Failure.offline }
+          id = nil
+          DispatchQueue.main.async { [weak self] in
+            guard let self, self.current === channel else { return }
+            if let old = self.snapshot, old.notice != s.notice { self.message = "" }
+            self.snapshot = s
+            self.connected = true
+            self.delay = 1
+          }
+        }
+      } catch {
+        DispatchQueue.main.async { [weak self] in
+          guard let self, self.current === channel else { return }
+          if self.connected { self.session += 1 }
+          self.connected = false
+          let seconds = self.delay
+          self.delay = min(30, seconds * 2)
+          self.retry = Task {
+            try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+            if !Task.isCancelled { self.connect() }
+          }
+        }
+      }
+    }
+  }
+  func apply(_ request: Request) {
+    guard usable, snapshot?.source == "live",
+      let t = snapshot?.targets.first(where: { $0.id == request.target }),
+      t.revision == request.ifRevision, t.protectedReason == nil
+    else {
+      message = "Review the current listener before applying."
+      return
+    }
+    writing = true
+    DispatchQueue.global(qos: .userInitiated).async {
+      let channel = Socket()
+      let result = Result {
+        try channel.open(request)
+        return try channel.read(Receipt.self, id: request.id)
+      }
+      DispatchQueue.main.async { [weak self] in
+        self?.writing = false
+        switch result {
+        case .success:
+          self?.message = request.op == "stop" ? "Graceful stop requested" : "Schedule updated"
+        case .failure(let e):
+          self?.message = e.localizedDescription
+          self?.connect()
+        }
+      }
+    }
+  }
+}

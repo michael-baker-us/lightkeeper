@@ -1,0 +1,20 @@
+ ◐ PORTSIDE   6 ports · 3 timed              DEMO  16:00:00 
+╭─ Listeners ────────────────────────── sort 1–5/6 · port ─╮
+│   PORT   PROJECT     now   30     60    90m  STOP        │
+│ ──────────────────────────────────────────────────────── │
+│   :3000  Postie      ━━━━━━━━━━●┄┄┄┄┄┄┄┄┄┄┄  42m left    │
+│ › :5173  Snowshift   ━━━━●┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  18m left    │
+│   :5174  Gridlock    ━━━━━━━━━━━━━━━━━●┄┄┄┄  17:14       │
+│   :5432  PostgreSQL  ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄◇  Protected   │
+│   :7000  AirPlay     ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄◇  Protected   │
+╰──────────────────────────────────────────────────────────╯
+╭─ Snowshift :5173 ────────────────────────────── 342 MiB ─╮
+│ Branch  feat/hollow-crown                                │
+│ Path    /Users/demo/Developer/snowshift                  │
+│ Exec    vite                                             │
+│ PID     8441   Up 23m                                    │
+│ Stops   Today 16:18:00 -05:00                            │
+╰──────────────────────────────────────────────────────────╯
+ Next stop  Snowshift :5173  ·  16:18:00                    
+ ↑↓  move   /  find   s  sort   l  lease   c  curfew        
+ r  release   x  stop   ?  help   q  quit
