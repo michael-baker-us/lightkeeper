@@ -172,6 +172,36 @@ final class LightkeeperTests: XCTestCase {
     XCTAssertTrue(display.sections([]).isEmpty)
   }
 
+  func testFileSortingOrdersGroupsAndRows() {
+    let items = [
+      DeveloperFile(path: "/a/zeta", tool: "Git", added: false, available: true),
+      DeveloperFile(path: "/b/middle", tool: "npm", added: false, available: true),
+      DeveloperFile(path: "/c/alpha", tool: "SSH", added: false, available: true),
+      DeveloperFile(path: "/a/beta", tool: "Git", added: false, available: true),
+    ]
+    var display = FileDisplay(column: .name, grouping: .tool)
+    let byName = display.sections(items)
+    XCTAssertEqual(byName.map(\.id), ["SSH", "Git", "npm"])
+    XCTAssertEqual(byName.flatMap(\.items).map(\.name), ["alpha", "beta", "zeta", "middle"])
+    display.ascending = false
+    let reversed = display.sections(items)
+    XCTAssertEqual(reversed.map(\.id), ["Git", "npm", "SSH"])
+    XCTAssertEqual(reversed.first?.items.map(\.name), ["zeta", "beta"])
+
+    display.column = .folder
+    XCTAssertEqual(display.sections(items).map(\.id), ["SSH", "npm", "Git"])
+    display.column = .original
+    XCTAssertEqual(display.sections(items).map(\.id), ["SSH", "npm", "Git"])
+    display.grouping = .folder
+    display.column = .tool
+    XCTAssertEqual(display.sections(items).map(\.id), ["/c", "/b", "/a"])
+    display.column = .source
+    let added = DeveloperFile(path: "/z/notes", tool: "", added: true, available: true)
+    XCTAssertEqual(display.sections(items + [added]).map(\.id), ["/c", "/b", "/a", "/z"])
+    display.ascending = true
+    XCTAssertEqual(display.sections(items + [added]).map(\.id), ["/z", "/a", "/b", "/c"])
+  }
+
   @MainActor func testProjectsOpenByDefault() throws {
     let store = Store(preview: try Snapshot.example())
     XCTAssertEqual(MenuPanel().section, .projects)
@@ -353,15 +383,53 @@ final class LightkeeperTests: XCTestCase {
     XCTAssertEqual(database.copyAddress, "127.0.0.1:5432")
   }
 
+  @MainActor func testSharedGroupExpansion() throws {
+    let store = Store(preview: try multiPortSnapshot())
+    store.display.grouped = true
+    let project = GroupExpansion.Scope.projects(.folder)
+    let file = GroupExpansion.Scope.files(.folder)
+    let folder = "/work"
+    func ports() -> [ListenerItem] {
+      store.display.items(store.rows) { store.groupExpansion[.ports, $0] }
+    }
+    let group = try XCTUnwrap(ports().first { $0.listener == nil })
+    XCTAssertEqual(ports().filter { $0.parent == group.id }.count, 3)
+    store.groupExpansion.setAll(expanded: false)
+    XCTAssertFalse(store.groupExpansion[project, folder])
+    XCTAssertFalse(store.groupExpansion[file, folder])
+    XCTAssertFalse(store.groupExpansion[.files(.tool), "new tool"])
+    XCTAssertFalse(ports().contains { $0.parent == group.id })
+    XCTAssertTrue(store.groupExpansion[.projects(.none), ""])
+    XCTAssertTrue(store.groupExpansion[.files(.none), ""])
+
+    store.groupExpansion[project, folder].toggle()
+    store.desktopSection = .files
+    XCTAssertFalse(store.groupExpansion[file, folder])
+    store.desktopSection = .projects
+    XCTAssertTrue(store.groupExpansion[project, folder])
+    store.groupExpansion[.ports, group.id] = true
+    XCTAssertEqual(ports().filter { $0.parent == group.id }.count, 3)
+
+    store.groupExpansion.setAll(expanded: true)
+    XCTAssertTrue(store.groupExpansion[file, folder])
+    XCTAssertTrue(store.groupExpansion[project, folder])
+    store.groupExpansion[.ports, group.id].toggle()
+    XCTAssertFalse(ports().contains { $0.parent == group.id })
+    store.groupExpansion.setAll(expanded: true)
+    XCTAssertTrue(ports().contains { $0.parent == group.id })
+  }
+
   func testDisplayOptions() throws {
     let s = try multiPortSnapshot()
     var options = DisplayOptions()
-    let flat = options.items(s.rows, expanded: [])
+    let flat = options.items(s.rows, isExpanded: { _ in false })
     XCTAssertEqual(flat.map(\.id), s.rows.map(\.id))
     options.fullProcess = true
-    XCTAssertEqual(options.items(s.rows, expanded: []).map(\.id), flat.map(\.id))
-    options.grouped = true
-    let collapsed = options.items(s.rows, expanded: [])
+    XCTAssertEqual(options.items(s.rows, isExpanded: { _ in false }).map(\.id), flat.map(\.id))
+    XCTAssertEqual(options.grouping, .none)
+    options.grouping = .project
+    XCTAssertTrue(options.grouped)
+    let collapsed = options.items(s.rows, isExpanded: { _ in false })
     let group = try XCTUnwrap(collapsed.first { $0.listener == nil })
     XCTAssertEqual(collapsed.count, 6)
     XCTAssertEqual(group.owner, "Snowshift")
@@ -372,18 +440,18 @@ final class LightkeeperTests: XCTestCase {
     XCTAssertEqual(group.next?.caption(s.capturedAt), "18m left")
     options.column = .rss
     options.ascending = false
-    XCTAssertEqual(options.items(s.rows, expanded: []).first?.id, group.id)
+    XCTAssertEqual(options.items(s.rows, isExpanded: { _ in false }).first?.id, group.id)
     options.column = .stop
     options.ascending = true
-    let expanded = options.items(s.rows, expanded: [group.id])
+    let expanded = options.items(s.rows) { $0 == group.id }
     XCTAssertEqual(expanded.first?.id, group.id)
     XCTAssertEqual(
       expanded.filter { $0.parent == group.id }.compactMap { $0.listener?.port },
       [5173, 4100, 4101])
-    let match = options.items(s.rows.filter { $0.matches("4101") }, expanded: [])
+    let match = options.items(s.rows.filter { $0.matches("4101") }, isExpanded: { _ in false })
     XCTAssertEqual(match.first?.listener?.target.executable, "snowshift-background-worker-service")
     XCTAssertEqual(
-      options.items(s.rows.filter { $0.matches("worker") }, expanded: []).first?.processes, 1)
+      options.items(s.rows.filter { $0.matches("worker") }, isExpanded: { _ in false }).first?.processes, 1)
   }
 
   func testSortFieldAndDirectionAreIndependent() throws {
@@ -391,20 +459,20 @@ final class LightkeeperTests: XCTestCase {
     var display = DisplayOptions()
     display.selectHeader(.rss)
     XCTAssertTrue(display.ascending)
-    XCTAssertEqual(display.items(rows, expanded: []).first?.listener?.port, 7000)
+    XCTAssertEqual(display.items(rows, isExpanded: { _ in false }).first?.listener?.port, 7000)
     display.selectHeader(.rss)
     XCTAssertFalse(display.ascending)
     XCTAssertEqual(display.column, .rss)
-    XCTAssertEqual(display.items(rows, expanded: []).first?.listener?.port, 5174)
+    XCTAssertEqual(display.items(rows, isExpanded: { _ in false }).first?.listener?.port, 5174)
     display.selectHeader(.port)
     XCTAssertFalse(display.ascending)
-    XCTAssertEqual(display.items(rows, expanded: []).first?.listener?.port, 8080)
+    XCTAssertEqual(display.items(rows, isExpanded: { _ in false }).first?.listener?.port, 8080)
     for column in Column.allCases {
       display.column = column
-      let descending = display.items(rows, expanded: []).map(\.id)
+      let descending = display.items(rows, isExpanded: { _ in false }).map(\.id)
       display.ascending.toggle()
       XCTAssertEqual(display.column, column)
-      XCTAssertEqual(display.items(rows, expanded: []).map(\.id), descending.reversed())
+      XCTAssertEqual(display.items(rows, isExpanded: { _ in false }).map(\.id), descending.reversed())
       display.ascending = false
     }
   }
@@ -413,14 +481,14 @@ final class LightkeeperTests: XCTestCase {
     let rows = try multiPortSnapshot().rows
     let options = DisplayOptions(grouped: true, column: .port, ascending: false)
     let scheduled = Filter.timed.matching(rows, query: " SNOW ")
-    let single = options.items(scheduled, expanded: [])
+    let single = options.items(scheduled, isExpanded: { _ in false })
     XCTAssertEqual(single.count, 1)
     XCTAssertEqual(single.first?.listener?.port, 5173)
     let workers = Filter.none.matching(rows, query: "worker")
-    let header = try XCTUnwrap(options.items(workers, expanded: []).first)
+    let header = try XCTUnwrap(options.items(workers, isExpanded: { _ in false }).first)
     XCTAssertEqual(header.ports, [4100, 4101])
     XCTAssertEqual(header.memory, "96 MiB")
-    let expanded = options.items(workers, expanded: [header.id])
+    let expanded = options.items(workers) { $0 == header.id }
     XCTAssertEqual(expanded.compactMap { $0.listener?.port }, [4101, 4100])
     XCTAssertEqual(Filter.protected.matching(rows, query: "").map(\.port), [5432, 7000])
     XCTAssertTrue(Filter.protected.matching(rows, query: "5173").isEmpty)
@@ -444,7 +512,7 @@ final class LightkeeperTests: XCTestCase {
     store.display.showProtected = false
     store.display.grouped = true
     store.snapshot = try multiPortSnapshot()
-    let items = store.display.items(store.rows, expanded: [])
+    let items = store.display.items(store.rows, isExpanded: { _ in false })
     XCTAssertEqual(store.portCount, 6)
     XCTAssertEqual(items.count, 4)
     XCTAssertTrue(items.allSatisfy { $0.protected == 0 })
@@ -588,7 +656,7 @@ final class LightkeeperTests: XCTestCase {
     }
     let filters = size(ListenerFilters(filter: .constant(.all)))
     let sort = size(SortControls(column: .constant(Column.rss), ascending: .constant(true)))
-    let options = size(ViewOptions())
+    let options = size(ViewOptions(items: []))
     let shield = size(ProtectedVisibility(filter: .constant(.all)))
     let action = size(Button("Set curfew") {}.buttonStyle(PanelButtonStyle(primary: true)))
     for control in [filters, sort, options, shield, action] {
@@ -597,7 +665,7 @@ final class LightkeeperTests: XCTestCase {
     XCTAssertGreaterThanOrEqual(Panel.target, 26)
     store.projectDisplay = ProjectDisplay(column: .memory, ascending: false, grouping: .folder)
     let groups = store.projectDisplay.sections(exampleProjects(snapshot))
-    let projectOptions = size(ProjectViewOptions(groups: groups, collapsed: .constant([])))
+    let projectOptions = size(ProjectViewOptions(groups: groups))
     XCTAssertEqual(projectOptions.height, Panel.target, accuracy: 1)
     XCTAssertLessThanOrEqual(projectOptions.width, 394 - 28)
     for section in SectionMode.allCases {
@@ -612,8 +680,18 @@ final class LightkeeperTests: XCTestCase {
       XCTAssertLessThanOrEqual(badge.width, try XCTUnwrap(Column.stop.size))
       XCTAssertEqual(badge.width, Panel.badgeWidth)
     }
-    let grouped = DisplayOptions(grouped: true).items(try multiPortSnapshot().rows, expanded: [])
+    let grouped = DisplayOptions(grouped: true).items(try multiPortSnapshot().rows, isExpanded: { _ in false })
     let group = try XCTUnwrap(grouped.first { $0.listener == nil })
+    store.display.grouping = .project
+    let controls = size(ViewOptions(items: grouped, compact: true))
+    XCTAssertEqual(controls.height, Panel.target, accuracy: 1)
+    XCTAssertLessThanOrEqual(controls.width, 394 - 28)
+    for open in [false, true] {
+      let menu = size(GroupRow(item: group, open: open, menu: true).frame(width: 394))
+      let desktop = size(GroupRow(item: group, open: open, memoryColumn: true).frame(width: 550))
+      XCTAssertEqual(menu.height, Panel.target, accuracy: 1)
+      XCTAssertEqual(desktop.height, Panel.target, accuracy: 1)
+    }
     XCTAssertEqual(size(Status(group: group)), size(Status(t: group.members[0].target)))
   }
 
@@ -768,12 +846,15 @@ final class LightkeeperTests: XCTestCase {
       store.snapshot = stack
       store.display = DisplayOptions(grouped: true, fullProcess: true, showProtected: true)
       let key = s.rows[1].groupID
-      try render(MenuPanel(section: .ports, openGroups: [key]), "menu-full", 394)
-      try render(Desktop(selected: key, openGroups: [key]), "desktop-full", 1000, 650)
-      try render(Desktop(selected: key, openGroups: [key]), "narrow-full", 490, 610)
+      try render(MenuPanel(section: .ports), "menu-full", 394)
+      try render(Desktop(selected: key), "desktop-full", 1000, 650)
+      try render(Desktop(selected: key), "narrow-full", 490, 610)
       store.display.column = .rss
       store.display.ascending = false
-      try render(MenuPanel(section: .ports, openGroups: [key]), "menu-group-memory", 394)
+      store.groupExpansion.setAll(expanded: false)
+      try render(MenuPanel(section: .ports, showingView: true), "menu-groups", 394)
+      store.groupExpansion.setAll(expanded: true)
+      try render(MenuPanel(section: .ports), "menu-group-memory", 394)
       try render(MenuPanel(section: .ports, filter: .none, query: "worker"), "menu-search", 394)
       try render(Desktop(selected: key), "desktop-sort", 810, 420)
       try render(MenuPanel(section: .ports, filter: .protected, query: "worker"), "menu-empty", 394)

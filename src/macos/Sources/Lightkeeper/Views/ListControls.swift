@@ -86,16 +86,29 @@ struct ViewButton: View {
 
 struct ViewOptions: View {
   @EnvironmentObject var store: Store
+  let items: [ListenerItem]
+  var compact = false
+
   var body: some View {
-    HStack(spacing: 8) {
-      Text("Sort by").foregroundStyle(Color.detail)
-      SortControls(column: $store.display.column, ascending: $store.display.ascending)
-      Spacer(minLength: 0)
-      Toggle("Group", isOn: $store.display.grouped)
-        .help("Group by repository").accessibilityLabel("Group by repository")
-      Toggle("Full names", isOn: $store.display.fullProcess)
-        .help("Show full process names").accessibilityLabel("Show full process names")
-    }.toggleStyle(.checkbox).controlSize(.small).font(Panel.control)
+    let ids = items.filter { $0.listener == nil }.map(\.id)
+    HStack(spacing: 6) {
+      GroupedViewOptions(column: $store.display.column, ascending: $store.display.ascending,
+        grouping: $store.display.grouping, scope: .ports, groupIDs: ids,
+        help: "Group ports by project, or by process outside Git")
+      if compact {
+        Button { store.display.fullProcess.toggle() } label: {
+          Image(systemName: "text.alignleft").font(Panel.icon)
+            .foregroundStyle(store.display.fullProcess ? Color.brand : Color.detail)
+            .panelControl(width: Panel.target, fill: store.display.fullProcess ? Color.brand.opacity(0.13) : Panel.surface)
+        }.buttonStyle(.plain).accessibilityLabel("Full process names")
+          .accessibilityValue(store.display.fullProcess ? "On" : "Off")
+          .help(store.display.fullProcess ? "Shorten process names" : "Show full process names")
+      } else {
+        Toggle("Full names", isOn: $store.display.fullProcess)
+          .toggleStyle(.checkbox).controlSize(.small).font(Panel.control).fixedSize()
+          .help("Show full process names").accessibilityLabel("Show full process names")
+      }
+    }
   }
 }
 
@@ -105,7 +118,8 @@ where Field: RawRepresentable & CaseIterable & Hashable, Field.RawValue == Strin
   @Binding var column: Field
   @Binding var ascending: Bool
   @Binding var grouping: Grouping
-  @Binding var collapsed: Set<String>
+  @EnvironmentObject private var store: Store
+  let scope: GroupExpansion.Scope
   let groupIDs: [String]
   let help: String
 
@@ -130,17 +144,17 @@ where Field: RawRepresentable & CaseIterable & Hashable, Field.RawValue == Strin
         .accessibilityLabel("Group by").accessibilityValue(grouping.rawValue)
         .help(help)
       if !groupIDs.isEmpty {
-        let closed = groupIDs.allSatisfy(collapsed.contains)
+        let closed = groupIDs.allSatisfy { !store.groupExpansion[scope, $0] }
         let label = closed ? "Expand all groups" : "Collapse all groups"
         Button {
-          collapsed = closed ? [] : Set(groupIDs)
+          store.groupExpansion.setAll(expanded: closed)
         } label: {
           VStack(spacing: closed ? 1 : 0) {
             Image(systemName: closed ? "chevron.up" : "chevron.down")
             Image(systemName: closed ? "chevron.down" : "chevron.up")
           }.font(.system(size: 8, weight: .bold)).foregroundStyle(Color.brand)
             .panelControl(width: Panel.target)
-        }.buttonStyle(.plain).accessibilityLabel(label).help(label)
+        }.buttonStyle(.plain).accessibilityLabel(label).help(label + " across Projects, Ports and Files")
       }
     }.controlSize(.small).font(Panel.control).frame(maxWidth: 430, alignment: .leading)
   }
@@ -226,27 +240,50 @@ struct StopColumn<Content: View>: View {
   }
 }
 
+struct GroupHeaderLabel<Trailing: View>: View {
+  let title: String
+  let symbol: String
+  let open: Bool
+  var trailingInset: CGFloat = 13
+  @ViewBuilder var trailing: Trailing
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Image(systemName: open ? "chevron.down" : "chevron.right")
+        .font(Panel.chevron).frame(width: 10)
+      Image(systemName: symbol).font(Panel.icon)
+      Text(verbatim: title).truncationMode(.middle)
+      Spacer(minLength: 0)
+      trailing
+    }.lineLimit(1).font(Panel.control).monospacedDigit().foregroundStyle(Color.brand)
+      .padding(.leading, 13).padding(.trailing, trailingInset)
+      .frame(height: Panel.target).contentShape(Rectangle())
+  }
+}
+
 struct GroupRow: View {
   @EnvironmentObject var store: Store
   let item: ListenerItem
   let open: Bool
-  var compact = false
+  var menu = false
+  var memoryColumn = false
+  var selected = false
+
   var body: some View {
-    HStack(spacing: 6) {
-      Image(systemName: open ? "chevron.down" : "chevron.right")
-        .font(Panel.chevron).foregroundStyle(Color.brand).frame(width: 12)
-      Image(systemName: "folder").foregroundStyle(Color.brand)
-      VStack(alignment: .leading, spacing: 1) {
-        Text(item.owner).font(Panel.heading).help(item.owner)
-        Text(item.summary).font(Panel.caption).foregroundStyle(Color.detail)
-      }.frame(maxWidth: .infinity, alignment: .leading)
-      if !compact {
-        Text(item.memory).font(Panel.detail).monospacedDigit().frame(width: Column.rss.size, alignment: .trailing)
+    let inlineMemory = !memoryColumn && store.display.column == .rss
+    let summary = menu && inlineMemory ? item.portCount : item.summary
+    GroupHeaderLabel(title: item.owner, symbol: item.groupSymbol,
+      open: open, trailingInset: menu ? 30 : 8) {
+      Text(inlineMemory ? "\(summary) · \(item.memory)" : summary)
+        .foregroundStyle(Color.detail).fixedSize()
+      if memoryColumn {
+        Text(item.memory).foregroundStyle(Color.detail)
+          .frame(width: Column.rss.size, alignment: .trailing)
       }
-      StopColumn(memory: item.memory, compact: compact) {
-        Status(group: item)
-      }.frame(width: Column.stop.size, alignment: .trailing)
-    }.lineLimit(1).frame(minHeight: Panel.row).contentShape(Rectangle())
+      Status(group: item)
+        .frame(width: menu ? Panel.badgeWidth : Column.stop.size, alignment: .trailing)
+    }.background(Color.brand.opacity(selected ? 0.13 : 0.065))
+      .help("\(item.owner) · \(item.summary) · \(item.memory)")
       .accessibilityElement(children: .combine)
       .accessibilityHint(open ? "Collapse group" : "Expand group")
   }
@@ -257,7 +294,7 @@ struct GroupInspector: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 8) {
-        Label(item.owner, systemImage: "folder").font(Panel.title)
+        Label(item.owner, systemImage: item.groupSymbol).font(Panel.title)
           .foregroundStyle(Color.brand)
         Text(item.summary).foregroundStyle(Color.detail)
         if let target = item.members.first?.target {

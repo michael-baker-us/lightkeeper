@@ -6,9 +6,9 @@ Open **Files** in the menu bar or desktop window. Files are grouped by **Tool** 
 
 <img src="images/menu-files.png" width="394" alt="Files sorted by name and grouped by source, with an added .env.local file and five detected configs.">
 
-Open **View** to sort by **Name**, **Folder**, **Tool** or **Source**. The arrow reverses the order. The **Default** sort preserves the original order within each group.
+Open **View** to sort by **Name**, **Folder**, **Tool** or **Source**. The arrow changes the direction for both groups and files. Groups follow the sort value of their first file, even when collapsed. For example, sorting by **Name** puts the tool with the alphabetically first filename at the top in ascending order. **Default** orders headings alphabetically and keeps the original file order within each group.
 
-Use **Group by** to switch to **Folder** or **Source**. **Source** separates added files from detected ones. Choose **None** for a flat list. Click a heading to collapse a group or use the double chevron to collapse or expand all groups. The menu bar and desktop window share these settings for the session.
+Use **Group by** to switch to **Folder** or **Source**. **Source** separates added files from detected ones. Choose **None** for a flat list. Click a heading to toggle one group. The double chevron expands or collapses all groups across Projects, Ports and Files in both Mac views for the session.
 
 - **Add files…** opens a picker with hidden files visible. Select one or more files, including project-specific settings or files outside your home folder.
 - Click a row to edit in VS Code when installed. Lightkeeper otherwise tries Cursor, Zed, Sublime Text and TextEdit in that order. Right-click or use **…** to choose an installed editor, reveal the file in Finder or copy its path.

@@ -2,6 +2,7 @@ import SwiftUI
 
 @MainActor final class Store: ObservableObject {
   let files = FileLibrary()
+  @Published var groupExpansion = GroupExpansion()
   @Published var display = DisplayOptions()
   @Published var projectDisplay = ProjectDisplay()
   @Published var fileDisplay = FileDisplay()

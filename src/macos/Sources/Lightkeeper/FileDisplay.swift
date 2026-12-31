@@ -2,6 +2,16 @@ import Foundation
 
 enum FileSort: String, CaseIterable {
   case original = "Default", name = "Name", folder = "Folder", tool = "Tool", source = "Source"
+
+  func key(_ file: DeveloperFile) -> String {
+    switch self {
+    case .original: return ""
+    case .name: return file.name
+    case .folder: return FileGrouping.folder.key(file)
+    case .tool: return FileGrouping.tool.key(file)
+    case .source: return FileGrouping.source.key(file)
+    }
+  }
 }
 
 enum FileGrouping: String, CaseIterable {
@@ -36,37 +46,35 @@ struct FileDisplay: Equatable {
   var ascending = true
   var grouping = FileGrouping.tool
 
-  private var sortGrouping: FileGrouping {
-    switch column {
-    case .original, .name: return .none
-    case .folder: return .folder
-    case .tool: return .tool
-    case .source: return .source
-    }
-  }
-
   func sections(_ files: [DeveloperFile]) -> [FileSection] {
     // The helper's default order keeps custom shortcuts first, in the order added.
     var ordered = files
     if column != .original {
-      let field = sortGrouping
       ordered.sort { a, b in
-        if field != .none {
-          let order = field.key(a).localizedStandardCompare(field.key(b))
-          if order != .orderedSame { return order == .orderedAscending }
+        let order = column.key(a).localizedStandardCompare(column.key(b))
+        if order != .orderedSame { return order == .orderedAscending }
+        if column != .name {
+          let name = a.name.localizedStandardCompare(b.name)
+          if name != .orderedSame { return name == .orderedAscending }
         }
-        let name = a.name.localizedStandardCompare(b.name)
-        return name == .orderedSame ? a.path < b.path : name == .orderedAscending
+        return a.path < b.path
       }
     }
     if !ascending { ordered.reverse() }
     if grouping == .none { return [FileSection(id: "", items: ordered)] }
+
+    // The first row supplies the group's lowest or highest value in this direction.
+    // Default and equal values fall back to the heading, even when collapsed.
     let groups = Dictionary(grouping: ordered, by: grouping.key)
-    var keys = groups.keys.sorted {
-      let order = $0.localizedStandardCompare($1)
-      return order == .orderedSame ? $0 < $1 : order == .orderedAscending
+    return groups.map { FileSection(id: $0.key, items: $0.value) }.sorted { a, b in
+      let direction: ComparisonResult = ascending ? .orderedAscending : .orderedDescending
+      if column != .original, let first = a.items.first, let second = b.items.first {
+        let order = column.key(first).localizedStandardCompare(column.key(second))
+        if order != .orderedSame { return order == direction }
+      }
+      let title = a.id.localizedStandardCompare(b.id)
+      if title != .orderedSame { return title == direction }
+      return ascending ? a.id < b.id : a.id > b.id
     }
-    if !ascending && sortGrouping == grouping { keys.reverse() }
-    return keys.map { FileSection(id: $0, items: groups[$0] ?? []) }
   }
 }

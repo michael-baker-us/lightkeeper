@@ -24,7 +24,7 @@ struct DeveloperFile: Identifiable, Decodable {
   @Published var error: String?
   @Published private(set) var choosing = false
 
-  func load(_ change: [String] = []) {
+  func load(_ change: [String] = [], onSuccess: (([DeveloperFile]) -> Void)? = nil) {
     guard !busy, !choosing else { return }
     busy = true
     error = nil
@@ -37,14 +37,16 @@ struct DeveloperFile: Identifiable, Decodable {
         guard let self else { return }
         self.busy = false
         switch result {
-        case .success(let files): self.items = files
+        case .success(let files):
+          self.items = files
+          onSuccess?(files)
         case .failure(let failure): self.error = failure.localizedDescription
         }
       }
     }
   }
 
-  func choose(onSelection: @escaping () -> Void) {
+  func choose(onSelection: @escaping ([DeveloperFile]) -> Void) {
     guard !choosing, !busy else { return }
     let panel = NSOpenPanel()
     panel.prompt = "Add to Files"
@@ -60,8 +62,11 @@ struct DeveloperFile: Identifiable, Decodable {
       guard let self else { return }
       self.choosing = false
       if response == .OK {
-        onSelection()
-        self.load(["add"] + panel.urls.map(\.path))
+        let paths = panel.urls.map(\.path)
+        self.load(["add"] + paths) { files in
+          let selected = Set(paths)
+          onSelection(files.filter { selected.contains($0.path) })
+        }
       }
     }
   }

@@ -6,7 +6,7 @@ struct FileList: View {
   @Binding var query: String
   @Binding var showingView: Bool
   let compact: Bool
-  @State private var collapsed = Set<String>()
+  private var scope: GroupExpansion.Scope { .files(store.fileDisplay.grouping) }
   @State private var filter = Filter.all
 
   private enum Filter: String, CaseIterable {
@@ -45,10 +45,10 @@ struct FileList: View {
           ViewButton(showing: $showingView, section: .files).padding(.trailing, 10)
         }
         Button {
-          library.choose {
+          library.choose { selected in
             query = ""
             filter = .all
-            collapsed.removeAll()
+            store.groupExpansion.reveal(scope, ids: selected.map(store.fileDisplay.grouping.key))
           }
         } label: {
           Label("Add files…", systemImage: "plus").font(Panel.control)
@@ -89,7 +89,7 @@ struct FileList: View {
           LazyVStack(spacing: 0) {
             ForEach(groups) { group in
               if store.fileDisplay.grouping != .none { header(group) }
-              if !collapsed.contains(group.id) {
+              if store.groupExpansion[scope, group.id] {
                 ForEach(group.items) { file in
                   row(file)
                   if file.id != group.items.last?.id { Divider().padding(.horizontal, 12) }
@@ -100,42 +100,39 @@ struct FileList: View {
         }.frame(height: compact ? listHeight(groups) : nil)
       }
     }.onAppear { if !demo { library.load() } }
-      .onChange(of: store.fileDisplay.grouping) { collapsed.removeAll() }
-      .onChange(of: query) { collapsed.removeAll() }
-      .onChange(of: filter) { collapsed.removeAll() }
+      .onChange(of: query) {
+        if !query.isEmpty { store.groupExpansion.reveal(scope, ids: groups.map(\.id)) }
+      }
+      .onChange(of: filter) {
+        if filter != .all { store.groupExpansion.reveal(scope, ids: groups.map(\.id)) }
+      }
   }
 
   private func options(_ groups: [FileSection]) -> some View {
     GroupedViewOptions(column: $store.fileDisplay.column, ascending: $store.fileDisplay.ascending,
-      grouping: $store.fileDisplay.grouping, collapsed: $collapsed,
+      grouping: $store.fileDisplay.grouping, scope: scope,
       groupIDs: store.fileDisplay.grouping == .none ? [] : groups.map(\.id),
       help: "Group files by folder, tool or source")
   }
 
   private func listHeight(_ groups: [FileSection]) -> CGFloat {
     let headers = store.fileDisplay.grouping == .none ? 0 : CGFloat(groups.count) * Panel.target
-    let rows = groups.reduce(0) { $0 + (collapsed.contains($1.id) ? 0 : $1.items.count) }
+    let rows = groups.reduce(0) { $0 + (store.groupExpansion[scope, $1.id] ? $1.items.count : 0) }
     let available = (NSScreen.main?.visibleFrame.height ?? 740) - 220
     return min(headers + CGFloat(rows) * (Panel.row + 1) + 4, max(160, min(500, available)))
   }
 
   private func header(_ group: FileSection) -> some View {
-    let closed = collapsed.contains(group.id)
+    let closed = !store.groupExpansion[scope, group.id]
     let grouping = store.fileDisplay.grouping
     let title = grouping == .folder ? (group.id as NSString).abbreviatingWithTildeInPath : group.id
     return Button {
-      if closed { collapsed.remove(group.id) } else { collapsed.insert(group.id) }
+      store.groupExpansion[scope, group.id].toggle()
     } label: {
-      HStack(spacing: 6) {
-        Image(systemName: closed ? "chevron.right" : "chevron.down")
-          .font(Panel.chevron).frame(width: 10)
-        Image(systemName: grouping.symbol).font(Panel.icon)
-        Text(verbatim: title).truncationMode(.middle).help(group.id)
-        Spacer(minLength: 0)
+      GroupHeaderLabel(title: title, symbol: grouping.symbol, open: !closed) {
         let count = group.items.count
-        Text("\(count) file\(count == 1 ? "" : "s")").monospacedDigit().foregroundStyle(Color.detail)
-      }.font(Panel.control).lineLimit(1).foregroundStyle(Color.brand)
-        .padding(.horizontal, 13).frame(height: Panel.target).contentShape(Rectangle())
+        Text("\(count) file\(count == 1 ? "" : "s")").foregroundStyle(Color.detail)
+      }.help(group.id)
     }.buttonStyle(.plain).background(Color.brand.opacity(0.065))
       .accessibilityElement(children: .combine).accessibilityHint(closed ? "Expand group" : "Collapse group")
   }

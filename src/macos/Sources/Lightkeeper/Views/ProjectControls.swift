@@ -3,11 +3,10 @@ import SwiftUI
 struct ProjectViewOptions: View {
   @EnvironmentObject var store: Store
   let groups: [ProjectSection]
-  @Binding var collapsed: Set<String>
 
   var body: some View {
     GroupedViewOptions(column: $store.projectDisplay.column, ascending: $store.projectDisplay.ascending,
-      grouping: $store.projectDisplay.grouping, collapsed: $collapsed,
+      grouping: $store.projectDisplay.grouping, scope: .projects(store.projectDisplay.grouping),
       groupIDs: store.projectDisplay.grouping == .none ? [] : groups.map(\.id),
       help: "Group projects by folder, activity, branch or Git status")
   }
@@ -38,21 +37,15 @@ struct ProjectGroupHeader: View {
     let change = { store.setFolderHidden(path, hidden: hidden == nil) }
     HStack(spacing: 0) {
       Button(action: toggle) {
-        HStack(spacing: 6) {
-          Image(systemName: closed ? "chevron.right" : "chevron.down")
-            .font(Panel.chevron).frame(width: 10)
-          Image(systemName: hidden != nil ? "eye.slash" : symbol).font(Panel.icon)
-          Text(group.title).truncationMode(.middle).help(group.id)
-          Spacer(minLength: 0)
+        GroupHeaderLabel(title: group.title, symbol: hidden != nil ? "eye.slash" : symbol,
+          open: !closed, trailingInset: folder ? 4 : 13) {
           let count = group.items.count
           let running = group.running
           if grouping != .activity && running > 0 {
             Text("\(running) running").foregroundStyle(PortStyle.unlimited.ink)
           }
           Text("\(count) project\(count == 1 ? "" : "s")").foregroundStyle(Color.detail)
-        }.lineLimit(1).monospacedDigit().foregroundStyle(Color.brand)
-          .padding(.leading, 13).padding(.trailing, folder ? 4 : 13)
-          .frame(height: Panel.target).contentShape(Rectangle())
+        }.help(group.id)
       }.buttonStyle(.plain).accessibilityElement(children: .combine)
         .accessibilityHint(closed ? "Expand group" : "Collapse group")
       if folder {

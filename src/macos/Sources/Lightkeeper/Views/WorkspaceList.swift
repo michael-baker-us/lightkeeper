@@ -33,7 +33,6 @@ struct WorkspaceList: View {
   @Binding var showingView: Bool
   let inspect: (Listener) -> Void
   @State var expanded: String?
-  @State private var collapsed = Set<String>()
   @State var filter = ProjectFilter.all
   @State private var height: CGFloat?
   @State private var hover: String?
@@ -52,7 +51,7 @@ struct WorkspaceList: View {
     let incomplete = filter == .changed && matches.contains { $0.git != nil && $0.git?.changeCount == nil }
     VStack(spacing: 0) {
       if compact && showingView {
-        ProjectViewOptions(groups: groups, collapsed: $collapsed)
+        ProjectViewOptions(groups: groups)
           .padding(.horizontal, 14).padding(.top, 2)
       }
       HStack(spacing: 7) {
@@ -95,7 +94,7 @@ struct WorkspaceList: View {
         .padding(.top, compact ? (showingView ? 3 : 5) : 4)
         .padding(.bottom, compact ? 0 : 4)
       if !compact && showingView {
-        ProjectViewOptions(groups: groups, collapsed: $collapsed)
+        ProjectViewOptions(groups: groups)
           .frame(maxWidth: .infinity, alignment: .trailing)
           .padding(.horizontal, 14).padding(.bottom, 3)
       }
@@ -139,7 +138,7 @@ struct WorkspaceList: View {
         } else {
           GeometryReader { geometry in
             let split = geometry.size.width >= 780
-            let visible = groups.filter { !collapsed.contains($0.id) }.flatMap(\.items)
+            let visible = groups.filter { store.groupExpansion[.projects(grouping), $0.id] }.flatMap(\.items)
             let active = visible.first { $0.id == expanded } ?? visible.first
             HStack(spacing: 0) {
               projectList(groups, count: items.count, grouping: grouping, selection: split ? active?.id : nil)
@@ -157,10 +156,13 @@ struct WorkspaceList: View {
         }
       }
     }
-    .onChange(of: grouping) { collapsed.removeAll() }
-    .onChange(of: query) { collapsed.removeAll() }
-    .onChange(of: filter) { collapsed.removeAll() }
-    .onChange(of: store.showHiddenProjects) { collapsed.removeAll() }
+    .onChange(of: query) {
+      if !query.isEmpty { store.groupExpansion.reveal(.projects(grouping), ids: groups.map(\.id)) }
+    }
+    .onChange(of: filter) {
+      if filter != .all { store.groupExpansion.reveal(.projects(grouping), ids: groups.map(\.id)) }
+    }
+    .onChange(of: store.showHiddenProjects) { store.groupExpansion.reveal(.projects(grouping), ids: groups.map(\.id)) }
     .onAppear { store.loadProjects() }
     .onChange(of: store.display.showProtected) { store.loadProjects() }
   }
@@ -215,10 +217,10 @@ struct WorkspaceList: View {
 
   @ViewBuilder private func projectRows(_ groups: [ProjectSection], grouping: ProjectGrouping, selection: String?) -> some View {
     ForEach(groups) { group in
-      let closed = grouping != .none && collapsed.contains(group.id)
+      let closed = !store.groupExpansion[.projects(grouping), group.id]
       if grouping != .none {
         ProjectGroupHeader(group: group, grouping: grouping, closed: closed) {
-          if closed { collapsed.remove(group.id) } else { collapsed.insert(group.id) }
+          store.groupExpansion[.projects(grouping), group.id].toggle()
         }
       }
       if !closed {

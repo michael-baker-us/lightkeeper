@@ -13,7 +13,7 @@ Open **Projects** in the menu bar or desktop window, or press **Tab** in the [te
 | Changed | Repositories with staged, modified, untracked or conflicted files |
 | Pinned | Bookmarked worktrees |
 
-Open **Projects → View** in the menu bar or desktop window. **Sort by** offers Priority (pinned, then running, then idle), Name, Folder, Branch, Ports (count), Memory, Changes (local Git change count) and Last activity (latest commit time). The arrow reverses the order. **Group by** offers Folder, Activity (running or idle), Branch, Git status and None. Folder groups use the complete parent path, so identically named folders stay separate. Click a group heading to fold it or the double chevron to fold or expand all groups. Search and filter changes reveal matching rows. The two Mac views share these settings for the session, independently of Ports.
+Open **Projects → View** in the menu bar or desktop window. **Sort by** offers Priority (pinned, then running, then idle), Name, Folder, Branch, Ports (count), Memory, Changes (local Git change count) and Last activity (latest commit time). The arrow reverses the order. **Group by** offers Folder, Activity (running or idle), Branch, Git status and None. Folder groups use the complete parent path, so identically named folders stay separate. Click a heading to toggle one group. The double chevron expands or collapses all groups across Projects, Ports and Files in both Mac views for the session. Search and filters reveal matching rows. Each tab keeps its own sort and grouping choices.
 
 ## Inspect a repository
 

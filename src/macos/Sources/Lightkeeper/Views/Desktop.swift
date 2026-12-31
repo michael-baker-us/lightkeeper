@@ -6,13 +6,12 @@ struct Desktop: View {
   @State private var query = ""
   @State private var fileQuery = ""
   @State private var filter = Filter.all
-  @State var openGroups = Set<String>()
   @State var showingView = false
   @State private var showDetail = false
   var body: some View {
     let listeners = store.rows
     let rows = filter.matching(listeners, query: query)
-    let list = store.display.items(rows, expanded: openGroups)
+    let list = store.display.items(rows) { store.groupExpansion[.ports, $0] }
     let active =
       list.first { $0.id == selected }
       ?? list.first { item in
@@ -85,7 +84,7 @@ struct Desktop: View {
         guard let row = listeners.first(where: { $0.id == id }) else { return }
         if !row.matches(query) { query = "" }
         if !filter.allows(row.target) { filter = .all }
-        if store.display.grouped { openGroups.insert(row.groupID) }
+        if store.display.grouped { store.groupExpansion[.ports, row.groupID] = true }
         selected = id
         showDetail = true
       }
@@ -106,7 +105,10 @@ struct Desktop: View {
         ProtectedVisibility(filter: $filter)
         ViewButton(showing: $showingView)
       }.padding(.trailing, 6)
-      if showingView { ViewOptions().padding(.horizontal, 8) }
+      if showingView {
+        ViewOptions(items: list)
+          .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 8)
+      }
       Divider()
       HStack(spacing: 6) {
         ForEach(columns, id: \.self) { c in
@@ -147,22 +149,18 @@ struct Desktop: View {
                     if let row = item.listener {
                       listenerRow(
                         row, child: item.parent != nil, columns: columns, processWidth: processWidth
-                      )
+                      ).foregroundStyle(Color.primary).padding(.horizontal, 8)
+                        .background(
+                          selected == item.id ? Color.brand.opacity(0.13)
+                            : index.isMultiple(of: 2) ? Color.clear : Color.primary.opacity(0.035),
+                          in: Panel.shape)
                     } else {
-                      GroupRow(
-                        item: item, open: openGroups.contains(item.id),
-                        compact: !columns.contains(.rss))
+                      GroupRow(item: item, open: store.groupExpansion[.ports, item.id],
+                        memoryColumn: columns.contains(.rss), selected: selected == item.id)
                     }
                   }
-                  .foregroundStyle(Color.primary)
-                  .padding(.horizontal, 8)
-                  .background(
-                    selected == item.id ? Color.brand.opacity(0.13)
-                      : index.isMultiple(of: 2) ? Color.clear : Color.primary.opacity(0.035),
-                    in: Panel.shape
-                  )
                   .overlay(alignment: .leading) {
-                    if selected == item.id { SelectionMark() }
+                    if selected == item.id, item.listener != nil, item.parent == nil { SelectionMark() }
                   }.contentShape(Rectangle())
                 }.buttonStyle(.plain).focusable(false)
                   .contextMenu {
@@ -188,12 +186,12 @@ struct Desktop: View {
               guard let index = list.firstIndex(where: { $0.id == selected }) else { return }
               let item = list[index]
               if dir == .left, let id = item.parent ?? (item.listener == nil ? item.id : nil) {
-                openGroups.remove(id)
+                store.groupExpansion[.ports, id] = false
                 selected = id
                 return
               }
               if dir == .right && item.listener == nil {
-                openGroups.insert(item.id)
+                store.groupExpansion[.ports, item.id] = true
                 return
               }
               guard dir == .up || dir == .down else { return }
@@ -215,7 +213,7 @@ struct Desktop: View {
   private func choose(_ item: ListenerItem, wide: Bool) {
     selected = item.id
     if item.listener == nil {
-      if !openGroups.insert(item.id).inserted { openGroups.remove(item.id) }
+      store.groupExpansion[.ports, item.id].toggle()
     } else if !wide {
       showDetail = true
     }
@@ -231,9 +229,6 @@ struct Desktop: View {
         .foregroundStyle(t.portStyle.ink).frame(
           width: Column.port.size, alignment: child ? .center : .leading
         )
-        .overlay(alignment: .leading) {
-          if child { Rectangle().fill(Color.brand.opacity(0.4)).frame(width: 2, height: 26) }
-        }
       VStack(alignment: .leading, spacing: 1) {
         ListenerName(row: row)
         HStack(spacing: 4) {

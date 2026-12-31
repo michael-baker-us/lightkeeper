@@ -5,7 +5,6 @@ struct MenuPanel: View {
   @Environment(\.openWindow) var openWindow
   @State var section = SectionMode.projects
   @State var expanded: String?
-  @State var openGroups = Set<String>()
   @State var filter = Filter.all
   @State var query = ""
   @State private var fileQuery = ""
@@ -18,7 +17,7 @@ struct MenuPanel: View {
   var body: some View {
     let listeners = store.rows
     let rows = filter.matching(listeners, query: query)
-    let list = store.display.items(rows, expanded: openGroups)
+    let list = store.display.items(rows) { store.groupExpansion[.ports, $0] }
     VStack(spacing: 0) {
       HStack(spacing: 7) {
         Image(nsImage: LightkeeperMark.app).renderingMode(.original).accessibilityHidden(true)
@@ -49,12 +48,15 @@ struct MenuPanel: View {
         WorkspaceList(query: query, compact: true, showingView: $showingView) { row in
           query = ""
           filter = .all
-          openGroups.insert(row.groupID)
+          if store.display.grouped { store.groupExpansion[.ports, row.groupID] = true }
           expanded = row.id
           section = .ports
         }
       } else {
-        if showingView { ViewOptions().padding(.horizontal, 14).padding(.top, 2) }
+        if showingView {
+          ViewOptions(items: list, compact: true)
+            .padding(.horizontal, 14).padding(.top, 2)
+        }
         HStack(spacing: 6) {
           ListenerFilters(filter: $filter)
           Spacer(minLength: 0)
@@ -69,21 +71,20 @@ struct MenuPanel: View {
           ScrollViewReader { proxy in
             ScrollView {
               VStack(spacing: 0) {
-                ForEach(list) { item in
-                  Group {
-                    if let row = item.listener {
-                      listenerRow(row, child: item.parent != nil)
-                    } else {
-                      Button {
-                        if !openGroups.insert(item.id).inserted { openGroups.remove(item.id) }
-                      } label: {
-                        MenuRowLabel {
-                          GroupRow(item: item, open: openGroups.contains(item.id), compact: true)
-                        }
-                      }.buttonStyle(.plain)
+                ForEach(Array(list.enumerated()), id: \.element.id) { index, item in
+                  if let row = item.listener {
+                    listenerRow(row, child: item.parent != nil)
+                      .padding(.horizontal, 4).padding(.vertical, 1).id(item.id)
+                    if index + 1 < list.count && list[index + 1].listener != nil {
+                      Divider().padding(.horizontal, 12)
                     }
-                  }.padding(.horizontal, 4).padding(.vertical, 1).id(item.id)
-                  if item.id != list.last?.id { Divider().padding(.horizontal, 12) }
+                  } else {
+                    Button {
+                      store.groupExpansion[.ports, item.id].toggle()
+                    } label: {
+                      GroupRow(item: item, open: store.groupExpansion[.ports, item.id], menu: true)
+                    }.buttonStyle(.plain).id(item.id)
+                  }
                 }
               }.onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.height.rounded(.up)
@@ -192,8 +193,7 @@ struct MenuPanel: View {
           StopColumn(memory: t.memory, compact: true) { Status(t: t) }.fixedSize()
         }.padding(.vertical, 4).frame(minHeight: Panel.row)
           .overlay(alignment: .leading) {
-            if open { SelectionMark() }
-            else if child { Rectangle().fill(Color.brand.opacity(0.4)).frame(width: 2) }
+            if open && !child { SelectionMark() }
           }.contentShape(Rectangle())
       }.buttonStyle(.plain).background(
         open ? Color.brand.opacity(0.08) : hovered == row.id ? Color.primary.opacity(0.05) : .clear,
@@ -212,15 +212,15 @@ struct MenuPanel: View {
 
 // Groups disclose on the left. Reserve the same trailing column for every menu row.
 private struct MenuRowLabel<Content: View>: View {
-  var open: Bool? = nil
+  let open: Bool
   @ViewBuilder var content: Content
 
   var body: some View {
     HStack(spacing: 8) {
       content
-      Image(systemName: open == true ? "chevron.up" : "chevron.down")
+      Image(systemName: open ? "chevron.up" : "chevron.down")
         .font(Panel.chevron).foregroundStyle(Color.detail)
-        .frame(width: 10).opacity(open == nil ? 0 : 1).accessibilityHidden(true)
+        .frame(width: 10).accessibilityHidden(true)
     }.padding(.horizontal, 8).contentShape(Rectangle())
   }
 }

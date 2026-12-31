@@ -105,8 +105,10 @@ struct ListenerItem: Identifiable {
   }
 
   var memory: String { bytes.map { "\($0 >> 20) MiB" + (partial ? "+" : "") } ?? "—" }
+  var groupSymbol: String { members.first?.target.projectRoot?.isEmpty == false ? "folder" : "cpu" }
+  var portCount: String { "\(ports.count) port\(ports.count == 1 ? "" : "s")" }
   var summary: String {
-    "\(ports.count) port\(ports.count == 1 ? "" : "s") · \(processes) process\(processes == 1 ? "" : "es")"
+    "\(portCount) · \(processes) process\(processes == 1 ? "" : "es")"
   }
 
   func before(_ other: Self, by column: Column) -> Bool {
@@ -134,8 +136,16 @@ struct ListenerItem: Identifiable {
   }
 }
 
+enum PortGrouping: String, CaseIterable {
+  case none = "None", project = "Project"
+}
+
 struct DisplayOptions {
   var grouped = false
+  var grouping: PortGrouping {
+    get { grouped ? .project : .none }
+    set { grouped = newValue == .project }
+  }
   var fullProcess = false
   var showProtected = false
   var column = Column.port
@@ -146,7 +156,7 @@ struct DisplayOptions {
     else { column = value }
   }
 
-  func items(_ rows: [Listener], expanded: Set<String>) -> [ListenerItem] {
+  func items(_ rows: [Listener], isExpanded: (String) -> Bool) -> [ListenerItem] {
     func ordered(_ a: ListenerItem, _ b: ListenerItem) -> Bool {
       ascending ? a.before(b, by: column) : b.before(a, by: column)
     }
@@ -158,7 +168,7 @@ struct DisplayOptions {
     var result = [ListenerItem]()
     for item in headers {
       result.append(item)
-      if expanded.contains(item.id) {
+      if item.listener == nil && isExpanded(item.id) {
         result += item.members.map { ListenerItem($0, parent: item.id) }.sorted(by: ordered)
       }
     }

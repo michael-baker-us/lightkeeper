@@ -11,7 +11,7 @@ Click the lighthouse to open Lightkeeper. When no unprotected ports are listenin
 - **Schedule a stop.** Choose **Set schedule** for a new Lease or Curfew. Check the proposed time before applying. Under **Edit schedule**, choose **No limit** and then **Remove stop** to keep a process running. **Cancel** discards the draft.
 - **Stop a process now.** Choose **Stop now…** and check the PID and all affected ports. In the menu bar, choose **Stop process** or **Cancel** in the same row. The menu stays open and the footer reports the result.
 - **Reveal protected ports.** Click the shield to include read-only ports in **All**. Your search stays in place. Choose **Protected** to see only those ports. Click the shield again to hide them.
-- **Arrange the list.** Open **View** to change the sort field, reverse the order with the arrow, group by repository or show full process names. Click **View** again to close the controls. In both the menu bar and the desktop window, **View** stays open or closed as you switch tabs. Each tab keeps its own sort and grouping settings. Desktop column headings also support sorting. Search and status filters are local to each view. Sorting, grouping, full names and protected visibility are shared.
+- **Arrange the list.** Open **View** to change the sort field, reverse the order with the arrow, group by project or show full process names. In the menu bar, the text alignment icon at the far right of the View controls toggles full process names. Click **View** again to close the controls. In both the menu bar and the desktop window, **View** stays open or closed as you switch tabs. Each tab keeps its own sort and grouping settings. Desktop column headings also support sorting. Search and status filters are local to each view. Sorting, grouping, full names and protected visibility are shared.
 
 Green means **No limit**, blue means **Lease**, violet means **Curfew**, and amber means **Protected**. In the final two minutes the badge turns red and shows a countdown. A dot appears on the menu bar lighthouse when the next scan shows a stop due within two minutes. An exclamation mark signals an offline service or partial scan.
 
@@ -25,9 +25,11 @@ Web actions use a loopback HTTP URL for a recognized web process with a supporte
 
 ## Group ports by project
 
+Choose **View → Group by → Project**. Click a tinted header to toggle its ports. The double chevron expands or collapses all groups across Projects, Ports and Files in both Mac views for the session. Choose **None** for a flat list.
+
 Ports in the same Git worktree share a row. Outside Git, only ports on the same process are grouped. Search filters listeners before grouping. A single match stays directly selectable. Each group shows the distinct ports, memory counted once per process and the earliest scheduled stop. A trailing `+` on memory means some measurements are unavailable.
 
-![The Ports tab with View open and Group checked. Snowshift has three ports across two processes, with the next stop in 18 minutes.](images/ports-grouped.png)
+![The Ports tab with View open and Group by set to Project. Snowshift has three ports across two processes, with the next stop in 18 minutes.](images/ports-grouped.png)
 
 Group headers are read-only. Select a port to schedule or stop its process. The action affects every port on that process, including any hidden by a filter.
 
