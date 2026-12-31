@@ -43,16 +43,32 @@ Each view keeps its own search, filter, sort and grouping while you switch tabs.
 |---|---|
 | ↑ ↓ or j k | Move through the list |
 | / | Search the current view. Return keeps the search and Esc restores it |
-| F | Cycle filters |
+| F | Cycle filters, including Pinned |
+| Shift+P | Pin or unpin the selected row |
 | s / S | Change sort field or reverse direction |
 | g | Change grouping |
 | G | Collapse or expand every group across all three views for this session |
 | ← / → | Collapse or expand one group |
 | Esc | Close details or clear filters. From an unfiltered Projects or Files list, return to Ports |
 
+## Pins
+
+Select an individual row and press **Shift+P** to pin or unpin it. A star marks pinned rows. Pins stay at the top in either sort direction. When grouped, groups containing visible pins come first and pinned rows lead each group. A star on a collapsed heading indicates pins inside. The selected sort orders pinned and unpinned items separately. Press **F** to cycle to **Pinned**. Hidden projects and protected ports still follow their visibility settings.
+
+Pins are shared with the menu bar and desktop. Reopen a tab to pick up changes from another client. The demo keeps pins in memory. Read-only mode shows your pins and disables changes.
+
+```sh
+./build/lightkeeper pin ~/work/example
+./build/lightkeeper files pin ~/.npmrc
+./build/lightkeeper ports pin 5173
+./build/lightkeeper ports pins
+```
+
+Replace `pin` with `unpin` to remove a pin. For a shared port, specify `--target ID` from `ls --json`. Port edits use a currently listening port. The `ports pins` command includes saved pins for stopped listeners.
+
 ## Developer files
 
-Press **Shift+Tab** from Ports. Files are grouped by tool by default. Use **F** for All, Detected or Added. Sort by Default, Name, Folder, Tool or Source, and group by Tool, Source, Folder or None.
+Press **Shift+Tab** from Ports. Files are grouped by tool by default. Use **F** for All, Detected, Added or Pinned. Sort by Default, Name, Folder, Tool or Source, and group by Tool, Source, Folder or None.
 
 Press **Return** on a file to open it in the default text editor, **f** to reveal it in Finder or **y** to copy its path. **r** refreshes the list. The demo uses sample paths and disables these external actions. Read-only mode disables opening an editor and changing saved project visibility.
 
@@ -95,7 +111,7 @@ Projects start grouped by parent folder. Press **g** to cycle through the other 
 |---|---|
 | ↑ ↓ or j k | Select a listener |
 | / | Filter by port, project, PID, command or branch |
-| F | Cycle All, Scheduled, No limit and, when visible, Protected |
+| F | Cycle All, Scheduled, No limit, Protected (when visible) and Pinned |
 | s / S | Sort by port, memory, stops, owner or process and reverse direction |
 | m | Switch between read-only and live controls outside the demo |
 | p | Toggle full process names |

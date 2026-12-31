@@ -38,7 +38,7 @@ struct ProjectGroupHeader: View {
     HStack(spacing: 0) {
       Button(action: toggle) {
         GroupHeaderLabel(title: group.title, symbol: hidden != nil ? "eye.slash" : symbol,
-          open: !closed, trailingInset: folder ? 4 : 13) {
+          open: !closed, hasPins: group.items.first?.pinned == true, trailingInset: folder ? 4 : 13) {
           let count = group.items.count
           let running = group.running
           if grouping != .activity && running > 0 {

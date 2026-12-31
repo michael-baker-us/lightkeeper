@@ -116,26 +116,27 @@ func TestProjectViewControls(t *testing.T) {
 		press("s")
 	}
 	press("S")
-	if w.rows[0].Path != b.Path || w.index != 0 || w.count != 3 {
+	if w.rows[0].Path != a.Path || w.rows[1].Path != b.Path || w.index != 1 || w.count != 3 {
 		t.Fatal(w.rows, w.index)
 	}
 	press("s")
-	if w.rows[0].Path != c.Path || w.rows[1].Path != b.Path || w.rows[2].Path != a.Path || w.index != 1 {
+	if w.rows[0].Path != a.Path || w.rows[1].Path != c.Path || w.rows[2].Path != b.Path || w.index != 2 {
 		t.Fatal(w.rows, w.index)
 	}
 	press("g")
-	if len(w.rows) != 5 || w.rows[0].group != "/b/team" || w.rows[0].count != 1 || w.rows[2].group != "/a/team" || w.rows[2].count != 2 || w.rows[w.index].Path != b.Path {
+	if len(w.rows) != 5 || w.rows[0].group != "/a/team" || w.rows[0].count != 2 || w.rows[3].group != "/b/team" || w.rows[3].count != 1 || w.rows[w.index].Path != b.Path {
 		t.Fatal(w.rows)
 	}
 	press("left")
 	press("f")
-	if w.index != 2 || len(w.rows) != 3 || w.count != 3 || len(w.hiddenFolders) != 0 {
+	if w.index != 0 || len(w.rows) != 3 || w.count != 3 || len(w.hiddenFolders) != 0 {
 		t.Fatal(w.rows)
 	}
 	press("enter")
-	if len(w.rows) != 5 || w.index != 2 {
+	if len(w.rows) != 5 || w.index != 0 {
 		t.Fatal(w.rows)
 	}
+	press("down")
 	press("down")
 	b.RSS = model.Ptr(uint64(30))
 	a.RSS = model.Ptr(uint64(80))
@@ -234,18 +235,18 @@ func TestProjectGitControls(t *testing.T) {
 		t.Fatal(w.rows)
 	}
 	m.workspaceKey("S")
-	if w.rows[0].Name != "dirty" || w.rows[2].Name != "clean" {
+	if w.rows[0].Name != "clean" || w.rows[1].Name != "dirty" || w.rows[2].Name != "conflict" {
 		t.Fatal(w.rows)
 	}
 	for range len(projectGroups) - 1 {
 		m.workspaceKey("g")
 	}
-	if w.rows[0].title() != "Changed" || w.rows[2].title() != "Conflicts" {
+	if w.rows[0].title() != "Clean" || w.rows[2].title() != "Changed" || w.rows[4].title() != "Conflicts" {
 		t.Fatal("sort groups by changes", w.rows)
 	}
 	w.view.order, w.view.descending = 0, false
 	w.rebuild()
-	for i, title := range gitGroups {
+	for i, title := range []string{"Clean", "Conflicts", "Changed", "Not checked", "Unavailable", "Local folders"} {
 		if w.rows[2*i].title() != title {
 			t.Fatal(w.rows)
 		}

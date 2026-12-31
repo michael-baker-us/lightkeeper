@@ -5,9 +5,12 @@ enum Filter: String, CaseIterable {
   case timed = "Scheduled"
   case none = "No limit"
   case protected = "Protected"
-  func allows(_ t: Target) -> Bool {
+  case pinned = "Pinned"
+  func allows(_ row: Listener) -> Bool {
+    let t = row.target
     switch self {
     case .all: return true
+    case .pinned: return row.pinned
     case .timed: return t.schedule.deadline != nil
     case .none: return t.protectedReason == nil && t.schedule.mode == .none
     case .protected: return t.protectedReason != nil
@@ -17,7 +20,7 @@ enum Filter: String, CaseIterable {
   func matching(_ rows: [Listener], query: String) -> [Listener] {
     let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
     if self == .all && text.isEmpty { return rows }
-    return rows.filter { allows($0.target) && $0.matches(text) }
+    return rows.filter { allows($0) && $0.matches(text) }
   }
 }
 
@@ -55,6 +58,7 @@ struct ListenerItem: Identifiable {
   let members: [Listener]
   let owner: String
   let ports: [Int]
+  let pinned: Bool
   let processes: Int
   let bytes: UInt64?
   let partial: Bool
@@ -66,6 +70,7 @@ struct ListenerItem: Identifiable {
     id = row.id
     self.parent = parent
     listener = row
+    pinned = row.pinned
     members = []
     owner = row.target.owner
     ports = [row.port]
@@ -84,6 +89,7 @@ struct ListenerItem: Identifiable {
     parent = nil
     listener = nil
     members = rows
+    pinned = rows.contains(where: \.pinned)
     if let root = first.target.projectRoot, !root.isEmpty {
       let name = (root as NSString).lastPathComponent
       owner =
@@ -159,6 +165,7 @@ struct DisplayOptions {
 
   func items(_ rows: [Listener], isExpanded: (String) -> Bool) -> [ListenerItem] {
     func ordered(_ a: ListenerItem, _ b: ListenerItem) -> Bool {
+      if a.pinned != b.pinned { return a.pinned }
       if column == .rss, (a.bytes == nil) != (b.bytes == nil) { return a.bytes != nil }
       if column == .stop, (a.next == nil) != (b.next == nil) { return a.next != nil }
       return ascending ? a.before(b, by: column) : b.before(a, by: column)

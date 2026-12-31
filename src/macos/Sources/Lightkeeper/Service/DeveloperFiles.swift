@@ -5,6 +5,8 @@ struct DeveloperFile: Identifiable, Decodable {
   let tool: String
   let added: Bool
   let available: Bool
+  var pinned: Bool?
+  var isPinned: Bool { pinned == true }
 
   var id: String { path }
   var url: URL { URL(fileURLWithPath: path, isDirectory: false) }

@@ -46,7 +46,7 @@ func (m *state) footer() []string {
 			name = "Curfew"
 		}
 		hint := " Enter apply   Esc cancel"
-		if m.notice != "" {
+		if m.notice != "" && m.now.Before(m.until) {
 			hint = " " + m.notice
 		}
 		return []string{scope, m.badge(name, purple) + " " + m.input + "▏  " + m.c(preview, col), m.c(hint, dim)}
@@ -152,7 +152,7 @@ func (m *state) listFooter(lines []string, note, commands, back string) []string
 func (m *state) helpLines() []string {
 	keys := []string{
 		" Tab / Shift+Tab   next / previous view",
-		" ↑↓ j/k move   / find   F filter",
+		" ↑↓ j/k move   / find   F filter   P pin ★",
 		" s sort   S direction   g group   G fold all",
 		" ← collapse   → expand   Enter open",
 	}

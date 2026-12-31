@@ -14,7 +14,11 @@ func files(args []string, jsonMode bool) int {
 	if err := transport.ValidateHome(dir); err != nil {
 		return fail(1, err.Error())
 	}
-	if len(args) > 0 {
+	if len(args) == 2 && (args[0] == "pin" || args[0] == "unpin") {
+		if err := project.PinFile(dir, args[1], args[0] == "pin"); err != nil {
+			return fail(1, err.Error())
+		}
+	} else if len(args) > 0 {
 		if len(args) < 2 || (args[0] != "add" && args[0] != "remove") {
 			return fail(2, usage)
 		}
@@ -42,6 +46,9 @@ func files(args []string, jsonMode bool) int {
 		}
 		if !file.Available {
 			label = "Unavailable"
+		}
+		if file.Pinned {
+			label = "★ " + label
 		}
 		fmt.Fprintf(w, "%s\t%s\n", label, file.Path)
 	}

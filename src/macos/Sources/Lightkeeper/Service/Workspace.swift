@@ -44,7 +44,7 @@ struct GitStatus: Decodable {
 
 struct Project: Decodable, Identifiable {
   let name, path, branch: String
-  let pinned: Bool
+  var pinned: Bool
   var git: GitStatus?
   let ports: [Int]
   let processes: Int

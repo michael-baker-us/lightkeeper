@@ -3,6 +3,8 @@ import SwiftUI
 @MainActor final class Store: ObservableObject {
   let files = FileLibrary()
   @Published var groupExpansion = GroupExpansion()
+  @Published var portPins: Set<PortPin> = []
+  @Published var loadingPortPins = false
   @Published var display = DisplayOptions()
   @Published var projectDisplay = ProjectDisplay()
   @Published var fileDisplay = FileDisplay()
@@ -35,7 +37,13 @@ import SwiftUI
     visible.targets.removeAll { $0.protectedReason != nil }
     return visible
   }
-  var rows: [Listener] { visibleSnapshot?.rows ?? [] }
+  var rows: [Listener] {
+    var rows = visibleSnapshot?.rows ?? []
+    if !portPins.isEmpty {
+      for index in rows.indices { rows[index].pinned = portPins.contains(PortPin(rows[index])) }
+    }
+    return rows
+  }
   var portCount: Int? { visibleSnapshot?.count }
   var protectedPortCount: Int {
     guard let snapshot else { return 0 }

@@ -98,6 +98,7 @@ func (v portView) groups(s model.Snapshot, query string) []Row {
 		seen := make(map[string]bool)
 		for i, member := range members {
 			members[i].child = true
+			header.pinned = header.pinned || member.pinned
 			g.Ports = append(g.Ports, member.Port)
 			if seen[member.ID] {
 				continue

@@ -13,7 +13,7 @@ struct Desktop: View {
     let listeners = store.desktopSection == .ports ? store.rows : []
     let matches = Filter.all.matching(listeners, query: navigation.portQuery)
     let filter = navigation.portFilter
-    let rows = filter == .all ? matches : matches.filter { filter.allows($0.target) }
+    let rows = filter == .all ? matches : matches.filter { filter.allows($0) }
     let list = rows.isEmpty ? [] : store.display.items(rows) { store.groupExpansion[.ports, $0] }
     let active =
       list.first { $0.id == selected }
@@ -92,7 +92,7 @@ struct Desktop: View {
         store.desktopSection = .ports
         guard let row = store.rows.first(where: { $0.id == id }) else { return }
         if !row.matches(navigation.portQuery) { navigation.portQuery = "" }
-        if !filter.allows(row.target) { navigation.portFilter = .all }
+        if !filter.allows(row) { navigation.portFilter = .all }
         if store.display.grouped { store.groupExpansion[.ports, row.groupID] = true }
         selected = id
         showDetail = true
@@ -127,7 +127,7 @@ struct Desktop: View {
           }.buttonStyle(.plain)
           .accessibilityValue(column == c ? (ascending ? "Ascending" : "Descending") : "")
         }
-      }.font(Panel.control).foregroundStyle(Color.detail).padding(.horizontal, 14)
+      }.font(Panel.control).foregroundStyle(Color.detail).padding(.leading, 34).padding(.trailing, 14)
       Divider()
       if empty {
         Empty()
@@ -147,7 +147,7 @@ struct Desktop: View {
                     if let row = item.listener {
                       listenerRow(
                         row, child: item.parent != nil, columns: columns, processWidth: processWidth
-                      ).foregroundStyle(Color.primary).padding(.horizontal, 10)
+                      ).foregroundStyle(Color.primary).padding(.leading, 30).padding(.trailing, 10)
                         .background(
                           selected == item.id ? Color.brand.opacity(0.13)
                             : index.isMultiple(of: 2) ? Color.clear : Color.primary.opacity(0.035),
@@ -161,6 +161,7 @@ struct Desktop: View {
                     if selected == item.id, item.listener != nil, item.parent == nil { SelectionMark() }
                   }.contentShape(Rectangle())
                 }.buttonStyle(.plain).focusable(false)
+                  .modifier(PortRowPin(row: item.listener))
                   .contextMenu {
                     if let row = item.listener { ListenerActions(row: row) }
                   }

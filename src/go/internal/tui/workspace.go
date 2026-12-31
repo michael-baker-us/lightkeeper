@@ -24,13 +24,14 @@ type workspaceState struct {
 	rows          []workspaceRow
 	busy          bool
 	showHidden    bool
+	demoPins      map[string]bool
 	hiddenFolders []string
 	items         []project.Project
 	hidden        []string
 	updated       time.Time
 	err           string
 }
-type visibilityResult struct{ err error }
+type projectChangeResult struct{ err error }
 type workspaceResult struct {
 	workspace project.Workspace
 	err       error
@@ -187,8 +188,11 @@ func (m *state) workspaceKey(key string) tea.Cmd {
 	return nil
 }
 
-func (w *workspaceState) demoVisibility(items []project.Project) {
+func (w *workspaceState) applyDemoPreferences(items []project.Project) {
 	for i, p := range items {
+		if pinned, ok := w.demoPins[p.Path]; ok {
+			items[i].Pinned = pinned
+		}
 		items[i].Hidden = slices.Contains(w.hidden, p.Path) || project.HiddenByFolder(p.Path, w.hiddenFolders) != ""
 	}
 }
@@ -226,14 +230,14 @@ func (m *state) toggleWorkspaceVisibility(row workspaceRow) tea.Cmd {
 		} else {
 			*paths = append(*paths, path)
 		}
-		work.demoVisibility(work.items)
+		work.applyDemoPreferences(work.items)
 		work.replace(work.items)
 		return nil
 	}
 	work.busy = true
 	return func() tea.Msg {
 		_, err := edit(transport.Home(), path, i < 0)
-		return visibilityResult{err}
+		return projectChangeResult{err}
 	}
 }
 
@@ -297,10 +301,7 @@ func (m *state) workspaceLines() []string {
 			mark, back = "› ", sel
 		}
 		if p.header() {
-			arrow := "▾ "
-			if !work.view.open(p.group) {
-				arrow = "▸ "
-			}
+			arrow := groupPrefix(work.view.open(p.group), p.Pinned)
 			if p.Hidden {
 				arrow += "~ "
 			}
@@ -326,8 +327,9 @@ func (m *state) workspaceLines() []string {
 		}
 		if p.Hidden {
 			p.Name = "~ " + p.Name
-		} else if p.Pinned {
-			p.Name = "* " + p.Name
+		}
+		if p.Pinned {
+			p.Name = "★ " + p.Name
 		}
 		cell := func(v, color string, width int) string {
 			if width == 0 {

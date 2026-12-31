@@ -6,7 +6,9 @@ Open **Files** in the menu bar or desktop window. Files are grouped by **Tool** 
 
 <img src="images/menu-files.png" width="394" alt="Files sorted by name and grouped by source, with an added .env.local file and five detected configs.">
 
-Open **View** to sort by **Name**, **Folder**, **Tool** or **Source**. The arrow changes the direction for both groups and files. Groups follow the sort value of their first file, even when collapsed. For example, sorting by **Name** puts the tool with the alphabetically first filename at the top in ascending order. **Default** orders headings alphabetically and keeps the original file order within each group.
+Hover over a file and click the pin or choose **Pin** from its context menu. **Pinned** includes both detected and added files. Pins stay first for every sort. Groups containing pins come first, with pinned files at the top of each group. Pins follow the listed path, including symlinks. Unpinning keeps the shortcut and the file.
+
+Open **View** to sort by **Name**, **Folder**, **Tool** or **Source**. The arrow changes the direction for both groups and files. Groups follow the sort value of their first file, even when collapsed. With **Name** selected, the first pinned filename sets the order among groups with pins. **Default** orders headings alphabetically and preserves the original file order within pinned and unpinned rows.
 
 Use **Group by** to switch to **Folder** or **Source**. **Source** separates added files from detected ones. Choose **None** for a flat list. Click a heading to toggle one group. The double chevron expands or collapses all groups across Projects, Ports and Files in both Mac views for the session.
 

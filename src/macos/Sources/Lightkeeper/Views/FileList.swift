@@ -1,9 +1,10 @@
 import SwiftUI
 
 enum FileFilter: String, CaseIterable {
-  case all = "All", detected = "Detected", added = "Added"
+  case all = "All", detected = "Detected", added = "Added", pinned = "Pinned"
   func includes(_ file: DeveloperFile) -> Bool {
-    self == .all || file.added == (self == .added)
+    if self == .pinned { return file.isPinned }
+    return self == .all || file.added == (self == .added)
   }
 }
 
@@ -29,7 +30,7 @@ struct FileList: View {
         FilterButtons(choices: FileFilter.allCases, selection: $filter) { choice in
           matches.filter(choice.includes).count
         } hint: { choice in
-          choice == .added ? "Shortcuts you added" : choice == .detected ? "Automatically detected files" : "All files"
+          choice == .pinned ? "Pinned files" : choice == .added ? "Shortcuts you added" : choice == .detected ? "Automatically detected files" : "All files"
         }
       } actions: {
         Button {
@@ -39,10 +40,12 @@ struct FileList: View {
             store.groupExpansion.reveal(scope, ids: selected.map(store.fileDisplay.grouping.key))
           }
         } label: {
-          Label("Add files…", systemImage: "plus").font(Panel.control)
-            .frame(height: Panel.target).contentShape(Rectangle())
+          ViewThatFits(in: .horizontal) {
+            Label("Add files…", systemImage: "plus").font(Panel.control).fixedSize()
+            Image(systemName: "plus").panelIcon()
+          }.frame(height: Panel.target).contentShape(Rectangle())
         }.buttonStyle(.plain).foregroundStyle(Color.brand)
-          .disabled(controlsDisabled).help("Add one or more files, including hidden files")
+          .accessibilityLabel("Add files").disabled(controlsDisabled).help("Add one or more files, including hidden files")
         Button { library.load() } label: {
           Image(systemName: "arrow.clockwise").panelIcon().foregroundStyle(Color.detail)
         }.buttonStyle(.plain).keyboardShortcut("r").disabled(controlsDisabled)
@@ -60,6 +63,9 @@ struct FileList: View {
             ProgressView().controlSize(.small)
           } else if !query.isEmpty {
             Text("No matching files").font(Panel.heading)
+          } else if filter == .pinned {
+            Text("No pinned files").font(Panel.heading)
+            Text("Hover over a file and click the pin.").foregroundStyle(Color.detail)
           } else if library.error == nil {
             Text(filter == .added ? "No added files" : "No files found").font(Panel.heading)
             Text("Use Add files to keep shortcuts to your own files.")
@@ -118,7 +124,7 @@ struct FileList: View {
     return Button {
       store.groupExpansion[scope, group.id].toggle()
     } label: {
-      GroupHeaderLabel(title: title, symbol: grouping.symbol, open: !closed) {
+      GroupHeaderLabel(title: title, symbol: grouping.symbol, open: !closed, hasPins: group.hasPins) {
         let count = group.items.count
         Text("\(count) file\(count == 1 ? "" : "s")").foregroundStyle(Color.detail)
       }.help(group.id)
@@ -131,9 +137,7 @@ struct FileList: View {
     return HStack(spacing: 5) {
       Button { library.edit(file) } label: {
         HStack(spacing: 9) {
-          Image(systemName: file.available ? (file.added ? "doc.badge.plus" : "doc.text") : "exclamationmark.triangle")
-            .foregroundStyle(file.available ? (file.added ? PortStyle.unlimited.ink : Color.brand) : PortStyle.protected.ink)
-            .frame(width: 18).accessibilityHidden(true)
+          Color.clear.frame(width: 18, height: 18).accessibilityHidden(true)
           VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 6) {
               Text(verbatim: file.name).font(Panel.heading).truncationMode(.middle)
@@ -156,11 +160,28 @@ struct FileList: View {
       }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)
         .accessibilityLabel("Actions for \(file.name)").help("File actions")
     }.lineLimit(1).padding(.leading, 10).padding(.trailing, 3)
+      .modifier(RowPin(pinned: file.isPinned, name: file.name, enabled: !library.busy, inset: 6,
+        symbol: file.available ? (file.added ? "doc.badge.plus" : "doc.text") : "exclamationmark.triangle",
+        tint: file.available ? (file.added ? PortStyle.unlimited.ink : Color.brand) : PortStyle.protected.ink) {
+          togglePin(file)
+        })
       .modifier(FileHover())
       .contextMenu { actions(file) }.padding(.horizontal, 4)
   }
 
+  private func togglePin(_ file: DeveloperFile) {
+    if demo {
+      if let index = library.items.firstIndex(where: { $0.path == file.path }) {
+        library.items[index].pinned = !file.isPinned
+      }
+    } else {
+      library.load([file.isPinned ? "unpin" : "pin", file.path])
+    }
+  }
+
   @ViewBuilder private func actions(_ file: DeveloperFile) -> some View {
+    Button(file.isPinned ? "Unpin" : "Pin") { togglePin(file) }.disabled(library.busy)
+    Divider()
     if file.available {
       ForEach(FileLibrary.editors, id: \.url) { editor in
         Button("Edit in \(editor.name)") { library.edit(file, using: editor.url) }.disabled(demo)

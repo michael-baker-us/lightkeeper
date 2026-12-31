@@ -29,6 +29,7 @@ type done struct{ message string }
 type tick time.Time
 type state struct {
 	portView
+	loadingPins                               bool
 	tab                                       dashboardTab
 	files                                     fileState
 	folds                                     groupState
@@ -106,7 +107,7 @@ func (m *state) Init() tea.Cmd {
 			return nil
 		}
 	}
-	return tea.Batch(timer(), m.scan(), warm)
+	return tea.Batch(timer(), m.scan(), warm, m.loadPortPins(nil, false))
 }
 func (m *state) sel() Row {
 	if len(m.rows) == 0 {
@@ -263,6 +264,20 @@ func (m *state) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			w := project.Workspace{Projects: m.work.items, Hidden: m.work.hidden, HiddenFolders: m.work.hiddenFolders}
 			m.work.replace(w.WithListeners(m.list))
 		}
+	case portPinsResult:
+		m.loadingPins = false
+		if v.err != nil {
+			// Keep the direct scan recovery hint visible when preferences are offline.
+			if !m.readOnly {
+				m.feedback(model.Clean(v.err.Error()))
+			}
+			return m, nil
+		}
+		m.pins = make(map[project.PortPin]bool, len(v.pins))
+		for _, pin := range v.pins {
+			m.pins[pin] = true
+		}
+		m.filter()
 	case fileResult:
 		m.files.busy = false
 		if v.err != nil {
@@ -276,7 +291,7 @@ func (m *state) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.work.inspection == v.target {
 			v.target.setResult(v, m.now)
 		}
-	case visibilityResult:
+	case projectChangeResult:
 		m.work.busy = false
 		if v.err != nil {
 			m.feedback(model.Clean(v.err.Error()))
@@ -290,7 +305,7 @@ func (m *state) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.sim != nil {
-			m.work.demoVisibility(v.workspace.Projects)
+			m.work.applyDemoPreferences(v.workspace.Projects)
 		} else {
 			m.work.hidden = v.workspace.Hidden
 			m.work.hiddenFolders = v.workspace.HiddenFolders

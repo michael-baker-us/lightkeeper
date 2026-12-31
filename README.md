@@ -30,6 +30,8 @@ Using `Lightkeeper.zip`? Skip the build and replace `./build/` with `./` in the 
 
 Run `open ./build/Lightkeeper.app` and click the lighthouse. Choose **Open Lightkeeper** for the desktop app. If the menu shows **Offline**, run `./build/lightkeeper daemon` or [enable the service at login](docs/service.md#optional-per-user-service).
 
+Hover over a project, port or file to pin it, or press **Shift+P** in the terminal. Select **Pinned** in any tab to see your favorites.
+
 In **Ports**, set a **Lease** for a duration or a **Curfew** for a local time. A stop affects **every port on that process**. Protected processes are read-only. Saved schedules remain active after you quit.
 
 In **[Files](docs/files.md)**, open detected configs like `~/.npmrc` and `~/.gitconfig` or choose **Add files…** to save your own shortcuts.

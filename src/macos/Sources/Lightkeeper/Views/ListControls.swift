@@ -108,6 +108,7 @@ struct ListenerToolbar: View {
     } options: {
       ViewOptions(items: items)
     }
+    .onAppear { store.loadPortPins() }
     .onChange(of: query) { if !query.isEmpty { revealMatches() } }
     .onChange(of: filter) { if filter != .all { revealMatches() } }
   }
@@ -126,7 +127,7 @@ struct ListenerFilters: View {
   var body: some View {
     let choices = Filter.allCases.filter { $0 != .protected || store.display.showProtected }
     FilterButtons(choices: choices, selection: $filter) { choice in
-      Set(matches.lazy.filter { choice.allows($0.target) }.map(\.port)).count
+      Set(matches.lazy.filter { choice.allows($0) }.map(\.port)).count
     } hint: { choice in
       choice == .all ? "All visible ports" : choice.rawValue
     }.accessibilityElement(children: .contain).accessibilityLabel("Filter ports")
@@ -147,16 +148,17 @@ struct ProtectedVisibility: View {
     if count > 0 {
       Button {
         store.display.showProtected.toggle()
-        if !visible || filter == .protected { filter = .all }
+        if (!visible && filter != .pinned) || filter == .protected { filter = .all }
       } label: {
         HStack(spacing: 4) {
           Image(systemName: visible ? "shield.fill" : "shield")
             .foregroundStyle(PortStyle.protected.ink)
           ViewThatFits(in: .horizontal) {
-            Text(label)
-            Text("\(action) \(count)")
+            Text(label).fixedSize()
+            Text("\(action) \(count)").fixedSize()
+            Text("\(count)").fixedSize()
           }.monospacedDigit().foregroundStyle(visible ? PortStyle.protected.ink : Color.detail)
-        }.font(Panel.control).frame(height: Panel.target).contentShape(Rectangle())
+        }.font(Panel.control).frame(minWidth: Panel.target, minHeight: Panel.target).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityLabel("\(label) port\(count == 1 ? "" : "s")")
@@ -403,6 +405,7 @@ struct GroupHeaderLabel<Trailing: View>: View {
   let title: String
   let symbol: String
   let open: Bool
+  let hasPins: Bool
   var trailingInset: CGFloat = 13
   @ViewBuilder var trailing: Trailing
 
@@ -412,6 +415,9 @@ struct GroupHeaderLabel<Trailing: View>: View {
         .font(Panel.chevron).frame(width: 10)
       Image(systemName: symbol).font(Panel.icon).frame(width: 15)
       Text(verbatim: title).truncationMode(.middle)
+      if !open && hasPins {
+        Image(systemName: "pin.fill").font(Panel.caption).accessibilityLabel("Contains pinned items")
+      }
       Spacer(minLength: 0)
       trailing
     }.lineLimit(1).font(Panel.control).monospacedDigit().foregroundStyle(Color.brand)
@@ -432,7 +438,7 @@ struct GroupRow: View {
     let inlineMemory = !memoryColumn && store.display.column == .rss
     let summary = menu && inlineMemory ? item.portCount : item.summary
     GroupHeaderLabel(title: item.owner, symbol: item.groupSymbol,
-      open: open, trailingInset: menu ? 30 : 14) {
+      open: open, hasPins: item.pinned, trailingInset: menu ? 30 : 14) {
       Text(inlineMemory ? "\(summary) · \(item.memory)" : summary)
         .foregroundStyle(Color.detail).fixedSize()
       if memoryColumn {

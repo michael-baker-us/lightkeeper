@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"lightkeeper/internal/demo"
 	"lightkeeper/internal/model"
+	"os"
 	"slices"
 	"testing"
 	"time"
@@ -111,6 +111,66 @@ func request(e *Engine, op string, sec int) model.Request {
 	x := e.Snapshot.Targets[1]
 	return model.Request{Op: op, Seconds: sec, Target: x.ID, Revision: x.Revision}
 }
+func TestStopNoticeExpiresAfterRename(t *testing.T) {
+	ctx := context.Background()
+	f, e := setup(t)
+	f.snap.Targets[1].Owner = "pocket-lab"
+	e.Alive = func(model.Target) bool { return false }
+	if _, fault := e.Apply(ctx, request(e, "stop", 0)); fault != nil {
+		t.Fatal(fault)
+	}
+	// A new listener on the same port must not keep the old outcome visible.
+	replacement := &f.snap.Targets[1]
+	replacement.ID, replacement.Owner = "replacement", "pixel-lab"
+	replacement.Fingerprint = "new-identity"
+	f.now = f.now.Add(5 * time.Second)
+	check := func(want string) {
+		t.Helper()
+		if fault := e.Reconcile(ctx); fault != nil {
+			t.Fatal(fault)
+		}
+		if got := e.Snapshot.Notice; got != want {
+			t.Fatalf("notice = %q, want %q", got, want)
+		}
+	}
+	const outcome = "pocket-lab exited · listener closed"
+	check(outcome)
+	if delay := e.Delay(20 * time.Second); delay != 6*time.Second {
+		t.Fatalf("next refresh in %v, want notice expiry in 6s", delay)
+	}
+	f.now = f.now.Add(4 * time.Second)
+	check(outcome)
+	f.now = f.now.Add(2 * time.Second)
+	check("")
+	if len(f.signals) != 1 || e.Snapshot.Targets[1].Owner != "pixel-lab" {
+		t.Fatal(f.signals, e.Snapshot.Targets[1].Owner)
+	}
+}
+
+func TestNoticeExpiryDoesNotClearNewerWarning(t *testing.T) {
+	ctx := context.Background()
+	f, e := setup(t)
+	if _, fault := e.Apply(ctx, request(e, "stop", 0)); fault != nil {
+		t.Fatal(fault)
+	}
+	f.now = f.now.Add(5 * time.Second)
+	e.Reconcile(ctx)
+	f.snap.Partial = true
+	if fault := e.Refresh(ctx); fault == nil {
+		t.Fatal("expected scan failure")
+	}
+	f.now = f.now.Add(time.Minute)
+	e.Refresh(ctx)
+	if e.Snapshot.Notice != "Scan incomplete · actions paused" {
+		t.Fatal(e.Snapshot.Notice)
+	}
+	f.snap.Partial = false
+	e.Refresh(ctx)
+	if e.Snapshot.Notice != "" {
+		t.Fatal(e.Snapshot.Notice)
+	}
+}
+
 func TestRestart(t *testing.T) {
 	ctx := context.Background()
 	f, e := setup(t)

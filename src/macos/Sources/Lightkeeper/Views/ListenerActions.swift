@@ -15,10 +15,22 @@ struct ListenerName: View {
   }
 }
 
+extension Listener {
+  var canPin: Bool {
+    target.projectRoot != nil || (target.cwd != nil && target.executable != nil)
+  }
+}
+
 struct ListenerActions: View {
+  @EnvironmentObject private var store: Store
   let row: Listener
 
   var body: some View {
+    if row.canPin {
+      Button(row.pinned ? "Unpin" : "Pin") { store.togglePin(row) }
+        .disabled(store.loadingPortPins)
+      Divider()
+    }
     AddressActions(row: row)
     RevealDirectory(target: row.target)
   }

@@ -20,7 +20,7 @@ import (
 
 var fileSorts = [...]string{"default", "name", "folder", "tool", "source"}
 var fileGroups = [...]string{"tool", "source", "none", "folder"}
-var fileFilters = [...]string{"All", "Detected", "Added"}
+var fileFilters = [...]string{"All", "Detected", "Added", "Pinned"}
 
 type fileState struct {
 	items                              []project.DeveloperFile
@@ -48,6 +48,10 @@ type fileResult struct {
 // the real home folder or open its files.
 func (m *state) readFiles() tea.Cmd {
 	if m.files.busy {
+		return nil
+	}
+	if m.sim != nil && m.files.items != nil {
+		m.files.rebuild()
 		return nil
 	}
 	m.files.busy = true
@@ -106,7 +110,11 @@ func (f *fileState) rebuild() {
 	q := strings.ToLower(strings.TrimSpace(f.search))
 	rows := make([]fileRow, 0, len(f.items))
 	for _, item := range f.items {
-		if filter != "All" && fileKey(item, "source") != filter {
+		if filter == "Pinned" {
+			if !item.Pinned {
+				continue
+			}
+		} else if filter != "All" && fileKey(item, "source") != filter {
 			continue
 		}
 		if q != "" && !strings.Contains(strings.ToLower(item.Path), q) && !strings.Contains(strings.ToLower(fileKey(item, "tool")), q) {
@@ -115,17 +123,22 @@ func (f *fileState) rebuild() {
 		rows = append(rows, fileRow{DeveloperFile: item, group: fileKey(item, grouping)})
 	}
 	f.count = len(rows)
-	if field != "default" {
-		slices.SortFunc(rows, func(a, b fileRow) int {
-			if order := compareText(fileKey(a.DeveloperFile, field), fileKey(b.DeveloperFile, field)); order != 0 {
-				return order
-			}
-			return cmp.Or(compareText(filepath.Base(a.Path), filepath.Base(b.Path)), strings.Compare(a.Path, b.Path))
-		})
-	}
-	if f.descending {
+	// Reverse only the source order for Default. Pins lead in both directions.
+	if field == "default" && f.descending {
 		slices.Reverse(rows)
 	}
+	slices.SortStableFunc(rows, func(a, b fileRow) int {
+		if order := comparePins(a.Pinned, b.Pinned); order != 0 || field == "default" {
+			return order
+		}
+		if f.descending {
+			a, b = b, a
+		}
+		if order := compareText(fileKey(a.DeveloperFile, field), fileKey(b.DeveloperFile, field)); order != 0 {
+			return order
+		}
+		return cmp.Or(compareText(filepath.Base(a.Path), filepath.Base(b.Path)), strings.Compare(a.Path, b.Path))
+	})
 	if grouping == "none" {
 		f.rows = rows
 	} else {
@@ -139,6 +152,9 @@ func (f *fileState) rebuild() {
 		}
 		// As on Mac, use the leading file's sort value, then the heading.
 		slices.SortFunc(ids, func(a, b string) int {
+			if order := comparePins(groups[a][0].Pinned, groups[b][0].Pinned); order != 0 {
+				return order
+			}
 			if f.descending {
 				a, b = b, a
 			}
@@ -146,7 +162,9 @@ func (f *fileState) rebuild() {
 		})
 		f.rows = make([]fileRow, 0, len(rows)+len(ids))
 		for _, id := range ids {
-			f.rows = append(f.rows, fileRow{group: id, count: len(groups[id])})
+			header := fileRow{group: id, count: len(groups[id])}
+			header.Pinned = groups[id][0].Pinned
+			f.rows = append(f.rows, header)
 			if f.open(id) {
 				f.rows = append(f.rows, groups[id]...)
 			}
@@ -272,15 +290,12 @@ func (m *state) fileLines() []string {
 			mark, back = "› ", sel
 		}
 		if r.header() {
-			arrow := "▾ "
-			if !f.open(r.group) {
-				arrow = "▸ "
-			}
+			arrow := groupPrefix(f.open(r.group), r.Pinned)
 			count := fmt.Sprintf(" %d file", r.count)
 			if r.count != 1 {
 				count += "s"
 			}
-			lines = append(lines, m.box(m.paint.style(mark+arrow+pad(model.Clean(r.group), w-8-width(count))+count, cyan, back, true), w))
+			lines = append(lines, m.box(m.paint.style(mark+arrow+pad(model.Clean(r.group), w-6-width(arrow+count))+count, cyan, back, true), w))
 			continue
 		}
 		source, col := fileKey(r.DeveloperFile, "tool"), dim
@@ -290,7 +305,11 @@ func (m *state) fileLines() []string {
 		if !r.Available {
 			source, col = "Unavailable", gold
 		}
-		cell := m.paint.style(mark, cyan, back, true) + m.paint.style(pad(model.Clean(filepath.Base(r.Path)), name-1)+" ", fg, back, i == f.index)
+		filename := filepath.Base(r.Path)
+		if r.Pinned {
+			filename = "★ " + filename
+		}
+		cell := m.paint.style(mark, cyan, back, true) + m.paint.style(pad(model.Clean(filename), name-1)+" ", fg, back, i == f.index)
 		cell += m.paint.style(pad(source, 14), col, back, false) + m.paint.style(pad(model.Clean(r.Path), w-name-20), dim, back, false)
 		lines = append(lines, m.box(cell, w))
 	}

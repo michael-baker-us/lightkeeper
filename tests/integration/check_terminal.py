@@ -99,6 +99,8 @@ for finish in (b'q',b'\x03',signal.SIGINT):
         assert b"group" in send(b"g")
     if finish==b'q':
         assert b"show protected" in start and b"4 ports" in start and b"PostgreSQL" not in start
+        assert "★".encode() in send(b"P")
+        send(b"P")
         assert b"PostgreSQL" in send(b"h")
         assert b"Find" in send(b"/snow")
         send(b"\x1b")

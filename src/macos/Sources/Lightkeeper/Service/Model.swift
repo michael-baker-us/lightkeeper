@@ -88,6 +88,7 @@ struct Target: Decodable, Identifiable {
 struct Listener: Identifiable {
   let target: Target
   let port: Int
+  var pinned = false
   var id: String { "\(target.id)/\(port)" }
   var networkBound: Bool {
     target.endpoints.contains { $0.port == port && $0.networkBound }

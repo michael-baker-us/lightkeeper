@@ -62,19 +62,19 @@ final class LightkeeperTests: XCTestCase {
       ProjectDisplay(column: column, ascending: ascending, grouping: .none).sections(projects).flatMap(\.items).map(\.path)
     }
     XCTAssertEqual(sorted(.priority), [c.path, a.path, b.path])
-    XCTAssertEqual(sorted(.name, false), [b.path, a.path, c.path])
+    XCTAssertEqual(sorted(.name, false), [c.path, b.path, a.path])
     XCTAssertEqual(sorted(.folder), [c.path, a.path, b.path])
-    XCTAssertEqual(sorted(.branch, false), [a.path, c.path, b.path])
-    XCTAssertEqual(sorted(.memory), [a.path, b.path, c.path])
-    XCTAssertEqual(sorted(.memory, false), [b.path, a.path, c.path])
-    XCTAssertEqual(sorted(.ports, false), [a.path, b.path, c.path])
+    XCTAssertEqual(sorted(.branch, false), [c.path, a.path, b.path])
+    XCTAssertEqual(sorted(.memory), [c.path, a.path, b.path])
+    XCTAssertEqual(sorted(.memory, false), [c.path, b.path, a.path])
+    XCTAssertEqual(sorted(.ports, false), [c.path, a.path, b.path])
     let groups = ProjectDisplay(column: .folder, ascending: false, grouping: .folder).sections(projects)
-    XCTAssertEqual(groups.map(\.id), ["/b/team", "/a/team"])
+    XCTAssertEqual(groups.map(\.id), ["/a/team", "/b/team"])
     XCTAssertEqual(groups.map(\.running), [1, 1])
-    XCTAssertEqual(groups.last?.items.map(\.path), [a.path, c.path])
+    XCTAssertEqual(groups.first?.items.map(\.path), [c.path, a.path])
     let byMemory = ProjectDisplay(column: .memory, ascending: false, grouping: .folder)
-    XCTAssertEqual(byMemory.sections(projects).map(\.id), ["/b/team", "/a/team"])
-    XCTAssertEqual(ProjectDisplay(grouping: .activity).sections(projects).map(\.title), ["Running", "Idle"])
+    XCTAssertEqual(byMemory.sections(projects).map(\.id), ["/a/team", "/b/team"])
+    XCTAssertEqual(ProjectDisplay(grouping: .activity).sections(projects).map(\.title), ["Idle", "Running"])
     XCTAssertEqual(ProjectDisplay(grouping: .branch).sections(projects).map(\.title), ["dev", "main", "No branch"])
   }
 
@@ -207,6 +207,88 @@ final class LightkeeperTests: XCTestCase {
     XCTAssertEqual(display.sections(items + [added]).map(\.id), ["/z", "/a", "/b", "/c"])
   }
 
+  @MainActor func testPinsKeepSeparateIdentitiesAndRespectFilters() throws {
+    let snapshot = try multiPortSnapshot()
+    let store = Store(preview: snapshot)
+    store.projects = try exampleProjects(Snapshot.example())
+    let row = try XCTUnwrap(store.rows.first { $0.port == 4101 })
+    store.togglePin(row)
+    let pin = try JSONDecoder().decode(PortPin.self, from:
+      JSONSerialization.data(withJSONObject: ["project": try XCTUnwrap(row.target.projectRoot), "port": 4101]))
+    XCTAssertEqual(store.portPins, [pin])
+    XCTAssertEqual(Filter.pinned.matching(store.rows, query: "").map(\.port), [4101])
+    XCTAssertTrue(Filter.pinned.matching(store.rows, query: "4100").isEmpty)
+    let grouped = store.display.items(store.rows) { _ in true }
+    XCTAssertEqual(grouped.first?.id, row.groupID)
+    XCTAssertEqual(grouped.dropFirst().first?.listener?.port, 4101)
+    for column in Column.allCases {
+      for ascending in [true, false] {
+        let flat = DisplayOptions(grouped: false, column: column, ascending: ascending)
+        XCTAssertEqual(flat.items(store.rows) { _ in true }.first?.listener?.port, 4101)
+        let groups = DisplayOptions(column: column, ascending: ascending)
+        XCTAssertEqual(groups.items(store.rows) { _ in false }.first?.id, row.groupID)
+        XCTAssertEqual(groups.items(store.rows) { _ in true }.dropFirst().first?.listener?.port, 4101)
+      }
+    }
+    let project = try XCTUnwrap(store.projects.first { $0.pinned })
+    store.togglePin(project)
+    XCTAssertFalse(store.projects.contains(where: \.pinned))
+    XCTAssertEqual(store.portPins, [pin])
+    let protected = try XCTUnwrap(snapshot.rows.first { $0.target.protectedReason != nil })
+    store.togglePin(protected)
+    XCTAssertEqual(Filter.pinned.matching(store.rows, query: "").count, 1)
+    store.display.showProtected = true
+    XCTAssertEqual(Filter.pinned.matching(store.rows, query: "").count, 2)
+    store.togglePin(row)
+    XCTAssertTrue(Filter.pinned.matching(store.rows, query: "").allSatisfy { $0.target.protectedReason != nil })
+  }
+
+  func testPinnedFileOrderAndSource() {
+    let a = DeveloperFile(path: "/a", tool: "Git", added: false, available: true)
+    let b = DeveloperFile(path: "/b", tool: "Git", added: false, available: true, pinned: true)
+    let files = [a, b]
+    XCTAssertEqual(FileDisplay().sections(files).first?.items.map(\.path), ["/b", "/a"])
+    XCTAssertEqual(FileDisplay(column: .name).sections(files).first?.items.map(\.path), ["/b", "/a"])
+    XCTAssertEqual(files.filter(FileFilter.pinned.includes).map(\.path), ["/b"])
+    XCTAssertTrue(FileFilter.detected.includes(b))
+    XCTAssertFalse(FileFilter.added.includes(b))
+  }
+
+  func testFilePinsLeadGroupsAndSortWithinEachSet() {
+    func file(_ name: String, _ tool: String, pinned: Bool = false) -> DeveloperFile {
+      DeveloperFile(path: "/\(tool)/\(name)", tool: tool, added: false, available: true, pinned: pinned)
+    }
+    let files = [file("a", "Git"), file("z", "Git", pinned: true), file("b", "Git"),
+      file("y", "Git", pinned: true), file("0", "AWS"), file("zz", "Zsh")]
+    for column in FileSort.allCases {
+      for ascending in [true, false] {
+        var view = FileDisplay(column: column, ascending: ascending)
+        let groups = view.sections(files)
+        XCTAssertEqual(groups.first?.id, "Git")
+        XCTAssertEqual(groups.first?.items.map(\.isPinned), [true, true, false, false])
+        if column == .name {
+          XCTAssertEqual(groups.first?.items.map(\.name),
+            ascending ? ["y", "z", "a", "b"] : ["z", "y", "b", "a"])
+        }
+        view.grouping = .none
+        XCTAssertEqual(view.sections(files).first?.items.map(\.isPinned), [true, true, false, false, false, false])
+      }
+    }
+  }
+
+  func testOnlyVisiblePinsPromoteGroups() {
+    func file(_ name: String, _ tool: String, pinned: Bool = false) -> DeveloperFile {
+      DeveloperFile(path: "/\(tool)/\(name)", tool: tool, added: false, available: true, pinned: pinned)
+    }
+    let files = [file("a", "A"), file("b", "B"), file("m", "B", pinned: true),
+      file("n", "C", pinned: true), file("z", "D")]
+    var view = FileDisplay(column: .name)
+    XCTAssertEqual(view.sections(files).map(\.id), ["B", "C", "A", "D"])
+    view.ascending = false
+    XCTAssertEqual(view.sections(files).map(\.id), ["C", "B", "D", "A"])
+    XCTAssertEqual(view.sections(files.filter { $0.name != "m" }).map(\.id), ["C", "D", "B", "A"])
+  }
+
   func testEachTabRetainsItsOwnSearchAndFilter() {
     var navigation = WorkspaceNavigation()
     for section in SectionMode.allCases {
@@ -290,12 +372,12 @@ final class LightkeeperTests: XCTestCase {
       modified: 0, untracked: 0, conflicts: 1, error: nil)
     let rows = projects + [pending, failed, local, conflicted]
     let groups = ProjectDisplay(grouping: .gitStatus).sections(rows)
-    XCTAssertEqual(groups.map(\.title), ["Conflicts", "Changed", "Clean", "Not checked", "Unavailable", "Local folders"])
+    XCTAssertEqual(groups.map(\.title), ["Changed", "Conflicts", "Clean", "Not checked", "Unavailable", "Local folders"])
     XCTAssertTrue(ProjectFilter.changed.allows(conflicted))
     for ascending in [true, false] {
       let sorted = ProjectDisplay(column: .changes, ascending: ascending, grouping: .none).sections(rows)[0].items
       XCTAssertEqual(sorted.prefix(6).compactMap { $0.git?.changeCount },
-        ascending ? [0, 0, 0, 1, 3, 12] : [12, 3, 1, 0, 0, 0])
+        ascending ? [3, 0, 0, 0, 1, 12] : [3, 12, 1, 0, 0, 0])
       XCTAssertTrue(sorted.suffix(3).allSatisfy { $0.git?.changeCount == nil && !ProjectFilter.changed.allows($0) })
     }
   }
@@ -608,7 +690,7 @@ final class LightkeeperTests: XCTestCase {
     XCTAssertEqual(s.rows[1].target.schedule.caption(s.capturedAt), "18m left")
     XCTAssertTrue(s.rows[1].matches("hollow"))
     XCTAssertEqual(s.targets.reduce(0) { $0 + ($1.rssBytes ?? 0) }, 1460 << 20)
-    XCTAssertFalse(Filter.none.allows(s.targets[3]))
+    XCTAssertFalse(Filter.none.allows(Listener(target: s.targets[3], port: s.targets[3].ports[0])))
   }
   func testCountdownWarning() throws {
     let now = Date()
@@ -883,6 +965,7 @@ final class LightkeeperTests: XCTestCase {
         DeveloperFile(path: "/Users/demo/.zshrc", tool: "Zsh", added: false, available: true),
       ]
       store.desktopSection = .files
+      store.files.items[1].pinned = true
       try render(MenuPanel(section: .files), "menu-files", 394)
       try render(MenuPanel(section: .files, navigation: .init(fileFilter: .added)), "menu-files-filtered", 394)
       try render(Desktop(), "desktop-files", 940, 530)
@@ -904,7 +987,11 @@ final class LightkeeperTests: XCTestCase {
       try render(ScheduleEditor(s.rows[2].target, now: store.now, editing: true).padding(), "curfew-editor", 320)
       try render(Desktop(selected: s.rows[1].id, showingView: true), "desktop-options", 940, 530)
       store.display.showProtected = true
+      store.portPins = [PortPin(s.rows[1])]
+      try render(MenuPanel(section: .ports, navigation: .init(portFilter: .pinned)), "menu-pinned", 394)
       try render(MenuPanel(section: .ports), "menu-revealed", 394)
+      try render(Desktop(), "desktop-pinned", 490, 500)
+      store.portPins = []
       try render(Desktop(selected: s.rows[3].id), "desktop-protected", 940, 530)
       try render(Desktop(selected: s.rows[4].id), "desktop-network", 940, 530)
       store.connected = false
@@ -926,8 +1013,10 @@ final class LightkeeperTests: XCTestCase {
       store.display.column = .rss
       store.display.ascending = false
       store.groupExpansion.setAll(expanded: false)
+      store.portPins = [PortPin(s.rows[1])]
       try render(MenuPanel(section: .ports, showingView: true), "menu-groups", 394)
       try render(Desktop(showingView: true), "desktop-groups-narrow", 490, 420)
+      store.portPins = []
       store.groupExpansion.setAll(expanded: true)
       try render(MenuPanel(section: .ports), "menu-group-memory", 394)
       try render(MenuPanel(section: .ports, navigation: .init(portQuery: "worker", portFilter: .none)), "menu-search", 394)

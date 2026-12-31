@@ -6,8 +6,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/binary"
-	"maps"
 	"lightkeeper/internal/model"
+	"maps"
 	"slices"
 	"time"
 )
@@ -24,16 +24,17 @@ type Record struct {
 type Records map[string]Record
 type Store interface{ Save(Records) error }
 type Engine struct {
-	Now      func() time.Time
-	Scan     func(context.Context) (model.Snapshot, error)
-	Signal   func(model.Target) error
-	Alive    func(model.Target) bool
-	Store    Store
-	Snapshot model.Snapshot
-	active   Records
-	serial   int64
-	notice   string
-	pending  map[string]observation
+	Now         func() time.Time
+	Scan        func(context.Context) (model.Snapshot, error)
+	Signal      func(model.Target) error
+	Alive       func(model.Target) bool
+	Store       Store
+	Snapshot    model.Snapshot
+	active      Records
+	serial      int64
+	notice      string
+	noticeUntil time.Time
+	pending     map[string]observation
 }
 type observation struct {
 	target model.Target
@@ -55,19 +56,35 @@ func same(a, b model.Target) bool {
 func matches(t model.Target, r Record) bool {
 	return t.PID > 1 && t.Started != nil && t.Protected == nil && t.Fingerprint != "" && t.Fingerprint == r.Fingerprint && len(t.Endpoints) > 0 && slices.Equal(t.Endpoints, r.Endpoints)
 }
+
+// A status lasts until the underlying condition changes. One-off feedback
+// expires once, even when subscribers repeatedly receive the same snapshot.
+func (e *Engine) setStatus(text string) {
+	e.notice = text
+	e.noticeUntil = time.Time{}
+}
+
+func (e *Engine) feedback(text string) {
+	e.notice = text
+	e.noticeUntil = e.Now().Add(6 * time.Second)
+}
+
 func (e *Engine) commit(records Records) *model.Fault {
 	if err := e.Store.Save(records); err != nil {
-		e.notice = "Schedule storage failed · check permissions and disk space"
+		e.setStatus("Schedule storage failed · check permissions and disk space")
 		return model.Err("persistence_failed", e.notice)
 	}
 	e.active = records
 	if e.notice == "Schedule storage failed · check permissions and disk space" {
-		e.notice = ""
+		e.setStatus("")
 	}
 	return nil
 }
 func (e *Engine) publish(s model.Snapshot) {
 	s.Sequence = e.Snapshot.Sequence + 1
+	if !e.noticeUntil.IsZero() && !e.Now().Before(e.noticeUntil) {
+		e.setStatus("")
+	}
 	s.Notice = e.notice
 	e.Snapshot = s
 }
@@ -89,12 +106,12 @@ func (e *Engine) Refresh(ctx context.Context) *model.Fault {
 			s = e.Snapshot
 		}
 		s.Partial = true
-		e.notice = "Scan incomplete · actions paused"
+		e.setStatus("Scan incomplete · actions paused")
 		e.publish(s)
 		return model.Err("unavailable", e.notice)
 	}
 	if e.notice == "Scan incomplete · actions paused" {
-		e.notice = ""
+		e.setStatus("")
 	}
 	s.Targets = slices.Clone(s.Targets)
 	var cleaned Records
@@ -106,11 +123,11 @@ func (e *Engine) Refresh(ctx context.Context) *model.Fault {
 			}
 			delete(cleaned, id)
 			if r.Firing {
-				e.notice = "Previous stop outcome unknown · will not retry"
+				e.setStatus("Previous stop outcome unknown · will not retry")
 			} else if !ok {
-				e.notice = "Listener gone · schedule cleared"
+				e.feedback("Listener gone · schedule cleared")
 			} else {
-				e.notice = t.Owner + " changed · schedule cancelled"
+				e.feedback(t.Owner + " changed · schedule cancelled")
 			}
 		}
 	}
@@ -142,13 +159,13 @@ func (e *Engine) Refresh(ctx context.Context) *model.Fault {
 		_, listening := s.Find(id)
 		switch {
 		case listening:
-			e.notice = p.target.Owner + " still running and listening after 5s"
+			e.feedback(p.target.Owner + " still running and listening after 5s")
 		case e.Alive == nil:
-			e.notice = p.target.Owner + " no longer listening"
+			e.feedback(p.target.Owner + " no longer listening")
 		case e.Alive(p.target):
-			e.notice = p.target.Owner + " still running · listener closed"
+			e.feedback(p.target.Owner + " still running · listener closed")
 		default:
-			e.notice = p.target.Owner + " exited · listener closed"
+			e.feedback(p.target.Owner + " exited · listener closed")
 		}
 		delete(e.pending, id)
 	}
@@ -222,18 +239,18 @@ func (e *Engine) deliver(ctx context.Context, t model.Target, r Record) *model.F
 	var failure *model.Fault
 	if err != nil || ctx.Err() != nil || fresh.Partial || fresh.Source != "live" || !ok || !same(t, check) || !matches(check, r) || e.active[t.ID].Generation != r.Generation {
 		failure = stale()
-		e.notice = t.Owner + " stop refused · identity or listeners changed"
+		e.feedback(t.Owner + " stop refused · identity or listeners changed")
 	} else if err = e.Signal(check); err != nil {
 		failure = model.Err("stop_failed", "Graceful stop failed")
-		e.notice = t.Owner + " stop failed"
+		e.feedback(t.Owner + " stop failed")
 	} else {
-		e.notice = t.Owner + " · sent SIGTERM, checking exit"
+		e.feedback(t.Owner + " · sent SIGTERM, checking exit")
 		e.pending[t.ID] = observation{t, e.Now().Add(5 * time.Second)}
 	}
 	next = maps.Clone(next)
 	delete(next, t.ID)
 	if f := e.commit(next); f != nil {
-		e.notice = "Stop outcome uncertain · check listener before retrying"
+		e.setStatus("Stop outcome uncertain · check listener before retrying")
 		failure = model.Err("persistence_failed", e.notice)
 	}
 	e.update(t.ID, model.Schedule{Mode: "none"}, r.Generation)
@@ -262,6 +279,9 @@ func (e *Engine) Reconcile(ctx context.Context) *model.Fault {
 func (e *Engine) Delay(maximum time.Duration) time.Duration {
 	now := e.Now().UTC()
 	d := maximum
+	if !e.noticeUntil.IsZero() {
+		d = min(d, e.noticeUntil.Sub(now))
+	}
 	for _, r := range e.active {
 		if end := r.Schedule.Deadline; end != nil {
 			d = min(d, end.Sub(now))

@@ -21,10 +21,10 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"golang.org/x/sys/unix"
-	"os"
-	"path/filepath"
 	"lightkeeper/internal/model"
 	"lightkeeper/internal/project"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -46,7 +46,7 @@ func inspect(ctx context.Context, o owner) model.Target {
 	if exe != "" {
 		name = model.Clean(filepath.Base(exe))
 	}
-	t := model.Target{Owner: name, Executable: name, PID: o.pid, Revision: 1, Endpoints: o.endpoints, CWD: model.Optional(dir), Schedule: model.Schedule{Mode: "none"}}
+	t := model.Target{Executable: name, PID: o.pid, Revision: 1, Endpoints: o.endpoints, CWD: model.Optional(dir), Schedule: model.Schedule{Mode: "none"}}
 	if quality == 2 {
 		t.RSS = model.Ptr(uint64(rss))
 	}
@@ -57,14 +57,6 @@ func inspect(ctx context.Context, o owner) model.Target {
 	root, branch := project.Resolve(dir)
 	t.Root = model.Optional(root)
 	t.Branch = model.Optional(branch)
-	if root != "" {
-		t.Owner = model.Clean(filepath.Base(root))
-	} else if dir != "" && dir != "/" {
-		t.Owner = model.Clean(filepath.Base(dir))
-	}
-	if app, _, ok := strings.Cut(exe, ".app/"); ok {
-		t.Owner = model.Clean(filepath.Base(app))
-	}
 	reason := "shared"
 	lower := strings.ToLower(name)
 	switch {
@@ -92,12 +84,28 @@ func inspect(ctx context.Context, o owner) model.Target {
 		}
 	}
 	t.Protected = model.Optional(reason)
-	if reason != "" && root == "" && !strings.Contains(exe, ".app/") {
-		t.Owner = name
-	}
+	t.Owner = listenerOwner(t, exe)
 	t.Fingerprint = digest(t.ID, dir, root, t.Command, uint32(b.pbi_ppid), reason)
 	return t
 }
+
+// A recognized development server can run inside a bundle such as Python.app.
+// Keep the runtime in Executable and use the project or folder as its owner.
+func listenerOwner(t model.Target, exe string) string {
+	if t.Protected != nil {
+		if app, _, ok := strings.Cut(exe, ".app/"); ok {
+			return model.Clean(filepath.Base(app))
+		}
+	}
+	if t.Root != nil {
+		return filepath.Base(*t.Root)
+	}
+	if t.Protected == nil && t.CWD != nil && *t.CWD != "/" {
+		return filepath.Base(*t.CWD)
+	}
+	return t.Executable
+}
+
 func development(name string, args []string, dir string) string {
 	if len(args) < 2 {
 		return ""

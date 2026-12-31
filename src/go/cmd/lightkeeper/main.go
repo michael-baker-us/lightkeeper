@@ -38,7 +38,9 @@ lightkeeper {projects | git} [--json] [--hide-protected] [--show-hidden]
 lightkeeper git details PATH [--json]
 lightkeeper git fetch PATH REMOTE DESTINATION --yes
 lightkeeper {pin | unpin | hide | unhide} [PATH]
-lightkeeper files [add PATH... | remove PATH...] [--json]
+lightkeeper files [add PATH... | remove PATH... | pin PATH | unpin PATH] [--json]
+lightkeeper ports pins [--json]
+lightkeeper ports {pin | unpin} PORT [--target ID] [--json]
 lightkeeper rescan
 lightkeeper folders [add PATH | remove PATH | exclude PATH | include PATH | reset]
 lightkeeper folders {hide | unhide} PATH
@@ -117,6 +119,9 @@ func run(args []string) int {
 	}
 	if options.Grouped && (jsonMode || len(rest) > 0 && rest[0] != "ls") {
 		return fail(2, "--group is available for the dashboard and plain ls only")
+	}
+	if len(rest) > 0 && rest[0] == "ports" && sim == nil && !yes {
+		return portPreferences(ctx, rest[1:], id, jsonMode)
 	}
 	if len(rest) > 0 && rest[0] == "files" {
 		if sim != nil || yes || id != "" {

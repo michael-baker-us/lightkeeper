@@ -18,7 +18,7 @@ struct MenuPanel: View {
     let listeners = section == .ports ? store.rows : []
     let matches = Filter.all.matching(listeners, query: navigation.portQuery)
     let filter = navigation.portFilter
-    let rows = filter == .all ? matches : matches.filter { filter.allows($0.target) }
+    let rows = filter == .all ? matches : matches.filter { filter.allows($0) }
     let list = rows.isEmpty ? [] : store.display.items(rows) { store.groupExpansion[.ports, $0] }
     VStack(spacing: 0) {
       HStack(spacing: 5) {
@@ -194,6 +194,7 @@ struct MenuPanel: View {
         open ? Color.brand.opacity(0.08) : hovered == row.id ? Color.primary.opacity(0.05) : .clear,
         in: Panel.shape
       )
+      .modifier(PortRowPin(row: row, inset: 3))
       .contextMenu { ListenerActions(row: row) }
       .onHover { hovered = $0 ? row.id : nil }
       .accessibilityHint(open ? "Collapse details" : t.reason == nil ? "Show port actions" : "Show protection reason")
@@ -216,6 +217,6 @@ private struct MenuRowLabel<Content: View>: View {
       Image(systemName: open ? "chevron.up" : "chevron.down")
         .font(Panel.chevron).foregroundStyle(Color.detail)
         .frame(width: 10).accessibilityHidden(true)
-    }.padding(.horizontal, 8).contentShape(Rectangle())
+    }.padding(.leading, 30).padding(.trailing, 8).contentShape(Rectangle())
   }
 }

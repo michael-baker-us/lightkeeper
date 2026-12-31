@@ -26,7 +26,6 @@ extension Project {
   }
 
   var folder: String { (path as NSString).deletingLastPathComponent }
-  var priority: Int { pinned ? 0 : ports.isEmpty ? 2 : 1 }
 }
 
 enum ProjectSort: String, CaseIterable {
@@ -36,7 +35,7 @@ enum ProjectSort: String, CaseIterable {
   private func before(_ a: Project, _ b: Project) -> Bool {
     switch self {
     case .priority:
-      if a.priority != b.priority { return a.priority < b.priority }
+      if a.ports.isEmpty != b.ports.isEmpty { return !a.ports.isEmpty }
     case .name: break
     case .folder:
       let order = a.folder.localizedStandardCompare(b.folder)
@@ -58,7 +57,8 @@ enum ProjectSort: String, CaseIterable {
   }
 
   func precedes(_ a: Project, _ b: Project, ascending: Bool) -> Bool {
-    // Missing values always follow known ones, even in descending order.
+    if a.pinned != b.pinned { return a.pinned }
+    // Missing values sort last within each set, even in descending order.
     if self == .activity, (a.git?.latest == nil) != (b.git?.latest == nil) {
       return a.git?.latest != nil
     }
@@ -101,11 +101,12 @@ struct ProjectDisplay: Equatable {
     let sorted = projects.sorted { column.precedes($0, $1, ascending: ascending) }
     if grouping == .none { return [ProjectSection(id: "", title: "", items: sorted)] }
     let groups = Dictionary(grouping: sorted, by: grouping.key)
-    // As in Files, an explicit sort orders sections by their leading item.
-    // Priority has a natural group order (conflicts first, running first).
+    // Rows are already pinned first, so the first visible row tells us
+    // whether the group contains a pin, even when collapsed.
     let keys = groups.keys.sorted { a, b in
-      if column != .priority, let first = groups[a]?.first, let second = groups[b]?.first {
-        return column.precedes(first, second, ascending: ascending)
+      if let first = groups[a]?.first, let second = groups[b]?.first {
+        if first.pinned != second.pinned { return first.pinned }
+        if column != .priority { return column.precedes(first, second, ascending: ascending) }
       }
       if a.isEmpty || b.isEmpty { return !a.isEmpty }
       let (left, right) = ascending ? (a, b) : (b, a)

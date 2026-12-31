@@ -17,6 +17,7 @@ type DeveloperFile struct {
 	Tool      string `json:"tool"`
 	Added     bool   `json:"added"`
 	Available bool   `json:"available"`
+	Pinned    bool   `json:"pinned"`
 }
 
 var addedFiles = pathList{"files.json", 1024}
@@ -116,6 +117,13 @@ func DeveloperFiles(dir string) ([]DeveloperFile, error) {
 			file.Available = true
 			files = append(files, file)
 		}
+	}
+	pinned, err := filePins.read(dir)
+	if err != nil {
+		return nil, err
+	}
+	for i := range files {
+		files[i].Pinned = slices.Contains(pinned, files[i].Path)
 	}
 	return files, nil
 }

@@ -118,21 +118,14 @@ func (v projectView) key(p project.Project) string {
 	return ""
 }
 
-func priority(p project.Project) int {
-	if p.Pinned {
-		return 0
-	}
-	if len(p.Ports) > 0 {
-		return 1
-	}
-	return 2
-}
-
 func compareText(a, b string) int {
 	return cmp.Or(strings.Compare(strings.ToLower(a), strings.ToLower(b)), strings.Compare(a, b))
 }
 
 func (v projectView) compare(a, b workspaceRow) int {
+	if order := comparePins(a.Pinned, b.Pinned); order != 0 {
+		return order
+	}
 	field := projectSorts[v.order]
 	if field == "last activity" && hasActivity(a.Git) != hasActivity(b.Git) {
 		if hasActivity(a.Git) {
@@ -164,7 +157,12 @@ func (v projectView) compare(a, b workspaceRow) int {
 	order := 0
 	switch field {
 	case "priority":
-		order = cmp.Compare(priority(a.Project), priority(b.Project))
+		if len(a.Ports) == 0 && len(b.Ports) > 0 {
+			return 1
+		}
+		if len(a.Ports) > 0 && len(b.Ports) == 0 {
+			return -1
+		}
 	case "folder":
 		order = compareText(filepath.Dir(a.Path), filepath.Dir(b.Path))
 	case "branch":
@@ -207,9 +205,7 @@ func (w *workspaceState) rebuild() {
 		}
 	}
 	w.count = len(rows)
-	if v.order != 0 || v.descending || v.grouped() {
-		slices.SortFunc(rows, v.compare)
-	}
+	slices.SortFunc(rows, v.compare)
 	if !v.grouped() {
 		w.rows = rows
 		return
@@ -226,6 +222,9 @@ func (w *workspaceState) rebuild() {
 	}
 	if v.order == 0 {
 		slices.SortFunc(ids, func(a, b string) int {
+			if order := comparePins(groups[a][0].Pinned, groups[b][0].Pinned); order != 0 {
+				return order
+			}
 			if a == b {
 				return 0
 			}
@@ -250,6 +249,7 @@ func (w *workspaceState) rebuild() {
 	w.rows = make([]workspaceRow, 0, len(rows)+len(ids))
 	for _, key := range ids {
 		header := workspaceRow{group: key, count: len(groups[key])}
+		header.Pinned = groups[key][0].Pinned
 		header.Hidden = projectGroups[v.group] == "folder" && project.HiddenByFolder(key, w.hiddenFolders) != ""
 		w.rows = append(w.rows, header)
 		if v.open(key) {

@@ -161,7 +161,7 @@ struct WorkspaceList: View {
       if filter != .all { store.groupExpansion.reveal(.projects(grouping), ids: groups.map(\.id)) }
     }
     .onChange(of: store.showHiddenProjects) { store.groupExpansion.reveal(.projects(grouping), ids: groups.map(\.id)) }
-    .onAppear { store.loadProjects() }
+    .onAppear { store.loadProjects(); store.loadPortPins() }
     .onChange(of: store.display.showProtected) { store.loadProjects() }
   }
 
@@ -221,8 +221,16 @@ struct WorkspaceList: View {
           .padding(.horizontal, 4).padding(.top, 1).padding(.bottom, inline ? 0 : 1)
           .frame(maxWidth: .infinity).contentShape(Rectangle())
       }.buttonStyle(.plain)
+        .modifier(RowPin(pinned: p.pinned, name: p.name, enabled: !store.loadingProjects,
+          eligible: p.git != nil || p.pinned, symbol: store.isHidden(p) ? "eye.slash" : "folder") {
+            store.togglePin(p)
+          })
         .accessibilityAddTraits(open ? .isSelected : [])
         .contextMenu {
+          if p.pinned || p.git != nil {
+            Button(p.pinned ? "Unpin" : "Pin") { store.togglePin(p) }
+              .disabled(store.loadingProjects)
+          }
           if let folder = store.hiddenFolder(containing: p.path) {
             Button("Unhide folder \((folder as NSString).abbreviatingWithTildeInPath)") {
               store.setFolderHidden(folder, hidden: false)
@@ -320,12 +328,12 @@ private struct ProjectLine: View {
   var body: some View {
     let p = project
     HStack(spacing: 8) {
-      let hidden = store.isHidden(p)
-      Image(systemName: hidden ? "eye.slash" : p.pinned ? "pin.fill" : "folder")
-        .font(Panel.icon).foregroundStyle(p.pinned ? Color.brand : Color.detail)
-        .frame(width: 15).accessibilityLabel(hidden ? "Hidden project" : p.pinned ? "Pinned" : "")
+      Color.clear.frame(width: 15, height: 15).accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 3) {
         HStack(spacing: 7) {
+          if p.pinned && store.isHidden(p) {
+            Image(systemName: "eye.slash").font(Panel.caption).accessibilityLabel("Hidden project")
+          }
           Text(p.name).font(Panel.heading).help(p.path)
           if let commit = p.git?.latest {
             Text(commit.age(store.now)).font(Panel.caption).foregroundStyle(Color.detail)
@@ -410,6 +418,10 @@ private struct ProjectDetail: View {
           HStack(spacing: 8) {
             Text(":" + String(row.port)).font(Panel.port).foregroundStyle(row.target.portStyle.ink)
               .frame(width: 52, alignment: .leading)
+            if row.pinned {
+              Image(systemName: "pin.fill").font(Panel.caption).foregroundStyle(Color.brand)
+                .accessibilityLabel("Pinned")
+            }
             Text(row.target.executable ?? row.target.owner).font(Panel.detail)
             Spacer(minLength: 0)
             Status(t: row.target)
@@ -438,8 +450,8 @@ private struct ProjectDetail: View {
         }
         if p.pinned || p.git != nil {
           Button(p.pinned ? "Unpin" : "Pin") {
-            store.loadProjects(change: [p.pinned ? "unpin" : "pin", p.path])
-          }.disabled(store.loadingProjects || store.snapshot?.source == "demo")
+            store.togglePin(p)
+          }.disabled(store.loadingProjects)
         }
       }.buttonStyle(PanelButtonStyle())
     }.frame(maxWidth: .infinity, alignment: .leading)

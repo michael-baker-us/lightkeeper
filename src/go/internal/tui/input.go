@@ -161,7 +161,7 @@ func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
 	case "h":
 		m.clear()
 		m.hideProtected = !m.hideProtected
-		if !m.hideProtected || portFilters[m.filterIndex] == "Protected" {
+		if (!m.hideProtected && portFilters[m.filterIndex] != "Pinned") || portFilters[m.filterIndex] == "Protected" {
 			m.filterIndex = 0
 		}
 		m.filter()
@@ -185,11 +185,10 @@ func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
 		case "S":
 			m.descending = !m.descending
 		case "F":
-			n := len(portFilters)
-			if m.hideProtected {
-				n--
+			m.filterIndex = (m.filterIndex + 1) % len(portFilters)
+			if m.hideProtected && portFilters[m.filterIndex] == "Protected" {
+				m.filterIndex = (m.filterIndex + 1) % len(portFilters)
 			}
-			m.filterIndex = (m.filterIndex + 1) % n
 		}
 		m.filter()
 		if key == "F" && m.filterIndex != 0 {

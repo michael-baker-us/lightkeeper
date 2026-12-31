@@ -11,13 +11,15 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"lightkeeper/internal/model"
+	"lightkeeper/internal/project"
 )
 
 type Row struct {
 	model.Target
-	Port  int
-	Group *Group
-	child bool
+	Port   int
+	Group  *Group
+	child  bool
+	pinned bool
 }
 
 func (r Row) key() string {
@@ -28,9 +30,10 @@ func (r Row) key() string {
 }
 
 var portSorts = [...]string{"port", "memory", "stops", "owner", "process"}
-var portFilters = [...]string{"All", "Scheduled", "No limit", "Protected"}
+var portFilters = [...]string{"All", "Scheduled", "No limit", "Protected", "Pinned"}
 
 type portView struct {
+	pins               map[project.PortPin]bool
 	order, filterIndex int
 	descending         bool
 }
@@ -57,10 +60,14 @@ func (v portView) rows(s model.Snapshot, query string) []Row {
 			continue
 		}
 		for _, p := range t.Ports() {
+			pinned := v.pins[project.ListenerPin(t, p)]
+			if portFilters[v.filterIndex] == "Pinned" && !pinned {
+				continue
+			}
 			if q != "" && !strings.Contains(strings.ToLower(fmt.Sprint(p, " ", t.PID, " ", t.Owner, " ", model.Value(t.Root), " ", t.Executable, " ", t.Exec(), " ", model.Value(t.Branch))), q) {
 				continue
 			}
-			rows = append(rows, Row{Target: t, Port: p})
+			rows = append(rows, Row{Target: t, Port: p, pinned: pinned})
 		}
 	}
 	v.sortRows(rows)
@@ -69,6 +76,9 @@ func (v portView) rows(s model.Snapshot, query string) []Row {
 
 func (v portView) sortRows(rows []Row) {
 	slices.SortFunc(rows, func(a, b Row) int {
+		if order := comparePins(a.pinned, b.pinned); order != 0 {
+			return order
+		}
 		field := portSorts[v.order]
 		if field == "memory" && (a.RSS == nil) != (b.RSS == nil) {
 			if a.RSS == nil {
@@ -286,10 +296,7 @@ func (m *state) table(n int, cols tableColumns) []string {
 		extra := m.processLines(t, proc)
 		var identity string
 		if g := t.Group; g != nil {
-			fold := "▸"
-			if m.folds.open(t.key()) {
-				fold = "▾"
-			}
+			fold := groupPrefix(m.folds.open(t.key()), t.pinned)
 			count := g.portCount()
 			if proc == 0 {
 				count = fmt.Sprintf("(%d)", len(g.Ports))
@@ -300,7 +307,7 @@ func (m *state) table(n int, cols tableColumns) []string {
 			}
 			procWidth := min(proc, width(processes)+1)
 			ownerWidth := 7 + name + proc - procWidth - width(count) - 1
-			identity = cell(fold+" "+t.Owner, purple, ownerWidth) + cell(count, mint, width(count)+1) + cell(processes, dim, procWidth)
+			identity = cell(fold+t.Owner, purple, ownerWidth) + cell(count, mint, width(count)+1) + cell(processes, dim, procWidth)
 		} else {
 			port := fmt.Sprintf(":%d", t.Port)
 			if t.child {
@@ -318,6 +325,9 @@ func (m *state) table(n int, cols tableColumns) []string {
 			}
 			if t.NetworkBound(t.Port) {
 				prefix = "*"
+			}
+			if t.pinned {
+				t.Owner = "★ " + t.Owner
 			}
 			identity = cell(port, m.tone(t), 7) + cell(t.Owner, fg, name) + cell(process, "#ADC1E2", proc)
 		}

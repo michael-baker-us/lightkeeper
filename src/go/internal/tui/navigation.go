@@ -28,6 +28,8 @@ func (m *state) openTab(tab dashboardTab) tea.Cmd {
 		return m.readWorkspace()
 	case filesTab:
 		return m.readFiles()
+	case portsTab:
+		return m.loadPortPins(nil, false)
 	}
 	return nil
 }
@@ -201,6 +203,8 @@ func (m *state) navigate(key, text string) (tea.Cmd, bool) {
 			m.input = m.query
 			m.prior = m.sel().key()
 		}
+	case "P":
+		return m.togglePin(), true
 	case "G":
 		m.clear()
 		m.toggleAllGroups()
