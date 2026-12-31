@@ -59,7 +59,13 @@ struct Desktop: View {
       }
     }
     .toolbar {
-      ToolbarItem(placement: .principal) { WorkspaceTabs(section: $store.desktopSection) }
+      ToolbarItem(placement: .principal) {
+        Picker("Workspace", selection: $store.desktopSection) {
+          ForEach(SectionMode.allCases, id: \.self) { section in
+            Text(section.rawValue).tag(section)
+          }
+        }.pickerStyle(.segmented).labelsHidden()
+      }
     }
     .searchable(text: $query, prompt: store.desktopSection == .ports ? "Port, repo or process" : "Project, branch or port")
       .onChange(of: list.map(\.id), initial: true) { selected = active?.id }

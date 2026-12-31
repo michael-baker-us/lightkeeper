@@ -17,7 +17,7 @@ import SwiftUI
         Label {
           Text("Lightkeeper").font(Panel.title)
         } icon: {
-          Image(nsImage: LightkeeperMark.beacon).renderingMode(.template).foregroundStyle(Color.brand)
+          Image(nsImage: LightkeeperMark.app).renderingMode(.original)
         }
         Text(
           "Lightkeeper uses a local service to monitor TCP listeners. Closing this app leaves committed deadlines in place. Use No limit to release a schedule."

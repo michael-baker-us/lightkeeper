@@ -2,9 +2,15 @@
 
 Lightkeeper is a macOS menu bar app and CLI for local development. Review Git changes across projects, find which process owns a port, and schedule a server to stop.
 
+[Quick start](#quick-start) · [Menu bar](#menu-bar) · [CLI](#cli) · [Guides](#guides)
+
 <p align="center">
-  <img src="docs/images/menu-projects.png" width="380" alt="Projects in light mode with five local repositories, their branches and Git changes.">
-  <img src="docs/images/menu-ports.png" width="380" alt="Ports in dark mode with Snowshift expanded on port 5173 and 18 minutes left on its lease.">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/projects-git.png">
+    <img src="docs/images/projects-git-light.png" width="760" alt="Lightkeeper desktop app with projects grouped by Git status. Snowshift has three changed files and a server on port 5173.">
+  </picture><br>
+  <a href="docs/images/menu-ports.png"><img src="docs/images/menu-ports.png" width="254" alt="The macOS menu bar shows a monochrome lighthouse and four ports. The open panel shows the purple app icon. Snowshift on port 5173 has 18 minutes left."></a>
+  <a href="docs/images/terminal.png"><img src="docs/images/terminal.png" width="502" alt="Lightkeeper CLI showing six listening ports, scheduled stops and Snowshift’s memory history."></a>
 </p>
 
 ## Quick start
@@ -20,18 +26,21 @@ Press **Tab** to switch between Ports and Projects, **?** for help and **q** to 
 
 Using `Lightkeeper.zip`? Skip the build and replace `./build/` with `./` in the commands below.
 
-## Run locally
+## Menu bar
+
+Run `open ./build/Lightkeeper.app` and click the lighthouse. Choose **Open Lightkeeper** for the desktop app. If the menu shows **Offline**, run `./build/lightkeeper daemon` or [enable the service at login](docs/service.md#optional-per-user-service).
+
+In **Ports**, set a **Lease** for a duration or a **Curfew** for a local time. A stop affects **every port on that process**. Protected processes are read-only. Saved schedules remain active after you quit.
+
+## CLI
+
+The live dashboard starts the local service automatically. Press **m** to switch between live and read-only mode.
 
 | Task | Command |
 | --- | --- |
-| Open the menu bar app | `open ./build/Lightkeeper.app` |
 | Inspect ports in read-only mode | `./build/lightkeeper --read-only` |
 | Start the live dashboard | `./build/lightkeeper` |
 | List projects with Git status | `./build/lightkeeper git` |
-
-The live dashboard starts the local service automatically. If the menu bar shows **Offline**, run `./build/lightkeeper daemon` or [enable the service at login](docs/service.md#optional-per-user-service).
-
-In **Ports**, set a **Lease** for a duration or a **Curfew** for a local time. A stop affects **every port on that process**. Protected processes are read-only. Saved schedules remain active after you quit.
 
 ## Guides
 

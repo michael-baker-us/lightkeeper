@@ -4,6 +4,8 @@
 
 Open **Projects** in the menu bar or desktop window, or press **Tab** in the [terminal dashboard](cli.md#project-keys). Select a project to see its branch, Git changes and listening ports. Select a listener to inspect it in **Ports**. You can also open the project folder in Finder, Terminal or VS Code.
 
+<img src="images/menu-projects.png" width="394" alt="Projects in the menu bar with filters for running, changed and pinned projects.">
+
 | Filter | Projects shown |
 | --- | --- |
 | All | Visible projects, including idle repositories |

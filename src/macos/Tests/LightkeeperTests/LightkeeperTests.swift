@@ -499,6 +499,8 @@ final class LightkeeperTests: XCTestCase {
   }
   @MainActor func testMenuBarMark() throws {
     _ = NSApplication.shared
+    XCTAssertFalse(LightkeeperMark.app.isTemplate)
+    XCTAssertEqual(LightkeeperMark.app.size, NSSize(width: Panel.controlHeight, height: Panel.controlHeight))
     let images = [LightkeeperMark.unlit, LightkeeperMark.beacon, LightkeeperMark.dueSoon, LightkeeperMark.unavailable]
     for image in images {
       XCTAssertTrue(image.isTemplate)

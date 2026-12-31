@@ -27,7 +27,7 @@ Web actions use a loopback HTTP URL for a recognized web process with a supporte
 
 Ports in the same Git worktree share a row. Outside Git, only ports on the same process are grouped. Search filters listeners before grouping. A single match stays directly selectable. Each group shows the distinct ports, memory counted once per process and the earliest scheduled stop. A trailing `+` on memory means some measurements are unavailable.
 
-![Ports grouped by project. Snowshift has three ports across two processes, with the next stop in 18 minutes.](images/ports-grouped.png)
+![The Ports tab with View open and Group checked. Snowshift has three ports across two processes, with the next stop in 18 minutes.](images/ports-grouped.png)
 
 Group headers are read-only. Select a port to schedule or stop its process. The action affects every port on that process, including any hidden by a filter.
 

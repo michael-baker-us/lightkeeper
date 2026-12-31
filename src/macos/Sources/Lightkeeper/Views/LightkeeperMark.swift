@@ -8,6 +8,32 @@ enum LightkeeperMark {
   static let dueSoon = draw(badge: .dot)
   static let unavailable = draw(badge: .warning)
 
+  // Only the popover and Settings use the full-color app icon.
+  static let app: NSImage = {
+    let size = Panel.controlHeight
+    // Trim the Finder icon's transparent margin so the tile fills its slot.
+    let source = NSRect(origin: .zero, size: artwork.size)
+    let inset = source.width * 100 / 1024
+    return NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+      artwork.draw(in: rect, from: source.insetBy(dx: inset, dy: inset),
+        operation: .sourceOver, fraction: 1)
+      return true
+    }
+  }()
+
+  private static let artwork: NSImage = {
+    if let url = Bundle.main.url(forResource: "Lightkeeper", withExtension: "icns"),
+      let image = NSImage(contentsOf: url) { return image }
+    #if DEBUG
+      // SwiftPM previews and tests run outside the app bundle.
+      if let root = try? previewRepository(),
+        let image = NSImage(contentsOf: root.appendingPathComponent("docs/images/lightkeeper.png")) {
+        return image
+      }
+    #endif
+    return NSImage(named: NSImage.applicationIconName) ?? unlit
+  }()
+
   private enum Badge { case dot, warning }
 
   private static func draw(lit: Bool = true, badge: Badge? = nil) -> NSImage {

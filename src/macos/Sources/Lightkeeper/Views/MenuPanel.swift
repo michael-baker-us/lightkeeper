@@ -19,13 +19,7 @@ struct MenuPanel: View {
     let list = store.display.items(rows, expanded: openGroups)
     VStack(spacing: 0) {
       HStack(spacing: 7) {
-        Image(nsImage: LightkeeperMark.beacon).renderingMode(.template).resizable()
-          .frame(width: 16, height: 16).foregroundStyle(.white)
-          .frame(width: Panel.controlHeight, height: Panel.controlHeight)
-          .background(
-            LinearGradient(colors: [.purple, .action, .indigo], startPoint: .topLeading,
-              endPoint: .bottomTrailing), in: Panel.shape)
-          .accessibilityHidden(true)
+        Image(nsImage: LightkeeperMark.app).renderingMode(.original).accessibilityHidden(true)
         WorkspaceTabs(section: $section)
         Spacer(minLength: 0)
         Button {
