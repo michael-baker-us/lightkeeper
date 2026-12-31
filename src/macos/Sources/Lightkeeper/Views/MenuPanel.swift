@@ -8,6 +8,8 @@ struct MenuPanel: View {
   @State var openGroups = Set<String>()
   @State var filter = Filter.all
   @State var query = ""
+  @State private var fileQuery = ""
+  private var search: Binding<String> { section == .files ? $fileQuery : $query }
   @State var showingView = false
   @State private var searching = false
   @FocusState private var searchFocused: Bool
@@ -27,10 +29,10 @@ struct MenuPanel: View {
           DispatchQueue.main.async { searchFocused = true }
         } label: {
           Image(systemName: "magnifyingglass").panelIcon()
-            .foregroundStyle(searching || !query.isEmpty ? Color.brand : Color.detail)
+            .foregroundStyle(searching || !search.wrappedValue.isEmpty ? Color.brand : Color.detail)
         }.buttonStyle(.plain).keyboardShortcut("f")
           .accessibilityLabel("Search").help("Search (⌘F)")
-        ViewButton(showing: $showingView, projects: section == .projects)
+        ViewButton(showing: $showingView, section: section)
         Menu {
           SettingsLink { Text("Settings…") }.keyboardShortcut(",")
           Divider()
@@ -40,8 +42,10 @@ struct MenuPanel: View {
         }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)
           .accessibilityLabel("More actions").help("Settings and Quit")
       }.padding(.horizontal, 12).padding(.top, 8)
-      if searching || !query.isEmpty { searchField }
-      if section != .ports {
+      if searching || !search.wrappedValue.isEmpty { searchField }
+      if section == .files {
+        FileList(library: store.files, query: $fileQuery, showingView: $showingView, compact: true)
+      } else if section == .projects {
         WorkspaceList(query: query, compact: true, showingView: $showingView) { row in
           query = ""
           filter = .all
@@ -103,18 +107,10 @@ struct MenuPanel: View {
         }
       }
       Divider()
-      Health {
-        Button {
-          store.desktopSection = section
-          store.inspectionRequest = section == .ports ? expanded : nil
-          openWindow(id: "desktop")
-          NSApp.activate(ignoringOtherApps: true)
-        } label: {
-          HStack(spacing: 4) {
-            Text(section != .ports || expanded == nil ? "Open Lightkeeper" : "Inspect port")
-            Image(systemName: "arrow.up.right").font(Panel.chevron)
-          }.font(Panel.control).frame(height: Panel.target).contentShape(Rectangle())
-        }.buttonStyle(.plain).foregroundStyle(Color.brand).keyboardShortcut("o")
+      if section == .files {
+        FileFooter { openDesktop }
+      } else {
+        Health { openDesktop }
       }
     }.frame(width: 394).tint(.brand)
       .onAppear { store.visible("menu", true) }.onDisappear { store.visible("menu", false) }
@@ -123,8 +119,22 @@ struct MenuPanel: View {
       }
   }
 
+  private var openDesktop: some View {
+    Button {
+      store.desktopSection = section
+      store.inspectionRequest = section == .ports ? expanded : nil
+      openWindow(id: "desktop")
+      NSApp.activate(ignoringOtherApps: true)
+    } label: {
+      HStack(spacing: 4) {
+        Text(section != .ports || expanded == nil ? "Open Lightkeeper" : "Inspect port")
+        Image(systemName: "arrow.up.right").font(Panel.chevron)
+      }.font(Panel.control).frame(height: Panel.target).contentShape(Rectangle())
+    }.buttonStyle(.plain).foregroundStyle(Color.brand).keyboardShortcut("o")
+  }
+
   private func closeSearch() {
-    query = ""
+    search.wrappedValue = ""
     searching = false
     searchFocused = false
   }
@@ -132,11 +142,11 @@ struct MenuPanel: View {
   private var searchField: some View {
     HStack(spacing: 6) {
       Image(systemName: "magnifyingglass").font(Panel.control).foregroundStyle(Color.detail)
-      TextField(section == .ports ? "Port, repo or process" : "Project, branch or port", text: $query)
+      TextField(section.searchPrompt, text: search)
         .textFieldStyle(.plain).font(Panel.detail).frame(height: Panel.target)
         .focused($searchFocused)
         .onExitCommand { closeSearch() }
-        .accessibilityLabel("Search listeners")
+        .accessibilityLabel("Search \(section.rawValue)")
       Button { closeSearch() } label: {
         Image(systemName: "xmark.circle.fill").panelIcon().foregroundStyle(Color.detail)
       }.buttonStyle(.plain).accessibilityLabel("Clear and close search")

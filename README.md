@@ -1,6 +1,6 @@
 # <img src="docs/images/lightkeeper.png" width="32" height="32" alt=""> Lightkeeper
 
-Lightkeeper is a macOS menu bar app and CLI for local development. Review Git changes across projects, find which process owns a port, and schedule a server to stop.
+Lightkeeper is a macOS menu bar app and CLI for local development. Review Git changes, manage listening ports and open developer configuration files.
 
 [Quick start](#quick-start) · [Menu bar](#menu-bar) · [CLI](#cli) · [Guides](#guides)
 
@@ -32,6 +32,8 @@ Run `open ./build/Lightkeeper.app` and click the lighthouse. Choose **Open Light
 
 In **Ports**, set a **Lease** for a duration or a **Curfew** for a local time. A stop affects **every port on that process**. Protected processes are read-only. Saved schedules remain active after you quit.
 
+In **[Files](docs/files.md)**, open detected configs like `~/.npmrc` and `~/.gitconfig` or choose **Add files…** to save your own shortcuts.
+
 ## CLI
 
 The live dashboard starts the local service automatically. Press **m** to switch between live and read-only mode.
@@ -41,6 +43,7 @@ The live dashboard starts the local service automatically. Press **m** to switch
 | Inspect ports in read-only mode | `./build/lightkeeper --read-only` |
 | Start the live dashboard | `./build/lightkeeper` |
 | List projects with Git status | `./build/lightkeeper git` |
+| List developer files | `./build/lightkeeper files` |
 
 ## Guides
 

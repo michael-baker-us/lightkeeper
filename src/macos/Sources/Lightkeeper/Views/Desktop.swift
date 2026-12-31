@@ -4,6 +4,7 @@ struct Desktop: View {
   @EnvironmentObject var store: Store
   @State var selected: String?
   @State private var query = ""
+  @State private var fileQuery = ""
   @State private var filter = Filter.all
   @State var openGroups = Set<String>()
   @State var showingView = false
@@ -19,7 +20,9 @@ struct Desktop: View {
           && (item.listener?.groupID == selected || item.members.contains { $0.id == selected })
       } ?? list.first
     VStack(spacing: 0) {
-      if store.desktopSection != .ports {
+      if store.desktopSection == .files {
+        FileList(library: store.files, query: $fileQuery, showingView: $showingView, compact: false)
+      } else if store.desktopSection == .projects {
         WorkspaceList(query: query, compact: false, showingView: $showingView) { row in
           store.inspectionRequest = row.id
         }
@@ -53,11 +56,16 @@ struct Desktop: View {
         }
       }
       Divider()
-      Health {
-        let count = Set(rows.map(\.port)).count
-        Text("\(count) port\(count == 1 ? "" : "s")").monospacedDigit()
+      if store.desktopSection == .files {
+        FileFooter { Text("Right-click a file for more actions") }
+      } else {
+        Health {
+          let count = Set(rows.map(\.port)).count
+          Text("\(count) port\(count == 1 ? "" : "s")").monospacedDigit()
+        }
       }
     }
+    // Leave room for all three workspace tabs when the title would push them into overflow.
     .toolbar {
       ToolbarItem(placement: .principal) {
         Picker("Workspace", selection: $store.desktopSection) {
@@ -65,9 +73,10 @@ struct Desktop: View {
             Text(section.rawValue).tag(section)
           }
         }.pickerStyle(.segmented).labelsHidden()
+          .frame(width: 178)
       }
     }
-    .searchable(text: $query, prompt: store.desktopSection == .ports ? "Port, repo or process" : "Project, branch or port")
+    .searchable(text: store.desktopSection == .files ? $fileQuery : $query, prompt: store.desktopSection.searchPrompt)
       .onChange(of: list.map(\.id), initial: true) { selected = active?.id }
       .onChange(of: store.inspectionRequest, initial: true) {
         guard let id = store.inspectionRequest else { return }

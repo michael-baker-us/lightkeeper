@@ -1,8 +1,10 @@
 import SwiftUI
 
 @MainActor final class Store: ObservableObject {
+  let files = FileLibrary()
   @Published var display = DisplayOptions()
   @Published var projectDisplay = ProjectDisplay()
+  @Published var fileDisplay = FileDisplay()
   @Published var projects: [Project] = []
   @Published var projectPreferencesLoaded = false
   @Published var hiddenProjects = Set<String>()

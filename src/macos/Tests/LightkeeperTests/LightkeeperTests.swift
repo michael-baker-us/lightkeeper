@@ -129,6 +129,49 @@ final class LightkeeperTests: XCTestCase {
     }
   }
 
+  func testDeveloperFiles() throws {
+    let json = #"[{"path":"/Users/demo/.npmrc","tool":"npm","added":false,"available":true},{"path":"/Users/demo/Developer/local.env","tool":"","added":true,"available":false}]"#
+    let files = try JSONDecoder().decode([DeveloperFile].self, from: Data(json.utf8))
+    XCTAssertEqual(files.first?.name, ".npmrc")
+    XCTAssertTrue(files[0].matches("NPM"))
+    XCTAssertFalse(files[0].matches("env"))
+    XCTAssertTrue(files[1].matches("developer/LOCAL"))
+    XCTAssertFalse(files[1].available)
+    XCTAssertEqual(files[1].source, "Added")
+  }
+
+  func testFileViewOptions() {
+    let z = DeveloperFile(path: "/work/z/config", tool: "", added: true, available: false)
+    let a = DeveloperFile(path: "/work/a/config", tool: "Git", added: false, available: true)
+    let b = DeveloperFile(path: "/work/a/other", tool: "Git", added: false, available: true)
+    let items = [z, b, a]
+    var display = FileDisplay()
+    XCTAssertEqual(display.grouping, .tool)
+    XCTAssertEqual(display.sections(items).map(\.id), ["Added", "Git"])
+    XCTAssertEqual(display.sections(items).last?.items.map(\.id), [b.path, a.path])
+    display.grouping = .none
+    XCTAssertEqual(display.sections(items).first?.items.map(\.id), items.map(\.id))
+    for column in FileSort.allCases {
+      display.column = column
+      display.ascending = true
+      let ids = display.sections(items).flatMap(\.items).map(\.id)
+      XCTAssertEqual(Set(ids), Set(items.map(\.id)))
+      if column == .name || column == .folder { XCTAssertEqual(ids.first, a.path) }
+      display.ascending = false
+      XCTAssertEqual(display.sections(items).flatMap(\.items).map(\.id), Array(ids.reversed()))
+    }
+    display = FileDisplay(column: .folder, ascending: false, grouping: .folder)
+    XCTAssertEqual(display.sections(items).map(\.id), ["/work/z", "/work/a"])
+    display = FileDisplay(column: .name, grouping: .source)
+    let sections = display.sections(items)
+    XCTAssertEqual(sections.map(\.id), ["Added", "Detected"])
+    XCTAssertEqual(sections.last?.items.map(\.id), [a.path, b.path])
+    display.grouping = .tool
+    XCTAssertEqual(display.sections(items).map(\.id), ["Added", "Git"])
+    XCTAssertEqual(display.sections(items.filter { $0.matches("other") }).flatMap(\.items).map(\.id), [b.path])
+    XCTAssertTrue(display.sections([]).isEmpty)
+  }
+
   @MainActor func testProjectsOpenByDefault() throws {
     let store = Store(preview: try Snapshot.example())
     XCTAssertEqual(MenuPanel().section, .projects)
@@ -136,7 +179,7 @@ final class LightkeeperTests: XCTestCase {
   }
 
   @MainActor func testProjectGitViews() throws {
-    XCTAssertEqual(SectionMode.allCases, [.projects, .ports])
+    XCTAssertEqual(SectionMode.allCases, [.projects, .ports, .files])
     let s = try Snapshot.example()
     let store = Store(preview: s)
     let pending = try discoveredProject()
@@ -681,6 +724,23 @@ final class LightkeeperTests: XCTestCase {
       try render(Desktop(), "projects-desktop", 940, 530)
       try render(Desktop(showingView: true), "projects-desktop-options", 940, 530)
       try render(Desktop(), "projects-small", 490, 440)
+      store.files.items = [
+        DeveloperFile(path: "/Users/demo/Developer/Snowshift/.env.local", tool: "", added: true, available: true),
+        DeveloperFile(path: "/Users/demo/.npmrc", tool: "npm", added: false, available: true),
+        DeveloperFile(path: "/opt/homebrew/etc/npmrc", tool: "npm global", added: false, available: true),
+        DeveloperFile(path: "/Users/demo/.gitconfig", tool: "Git", added: false, available: true),
+        DeveloperFile(path: "/Users/demo/.ssh/config", tool: "SSH", added: false, available: true),
+        DeveloperFile(path: "/Users/demo/.zshrc", tool: "Zsh", added: false, available: true),
+      ]
+      store.desktopSection = .files
+      try render(MenuPanel(section: .files), "menu-files", 394)
+      try render(Desktop(), "desktop-files", 940, 530)
+      store.fileDisplay = FileDisplay(column: .name, grouping: .source)
+      try render(MenuPanel(section: .files, showingView: true), "menu-file-options", 394)
+      try render(Desktop(showingView: true), "desktop-file-options", 490, 420)
+      store.fileDisplay.grouping = .folder
+      store.files.items.append(DeveloperFile(path: "/Users/demo/Developer/missing", tool: "", added: true, available: false))
+      try render(Desktop(), "files-small", 490, 420)
       store.desktopSection = .ports
       try render(MenuPanel(section: .ports, expanded: s.rows[1].id), "menu", 394)
       try render(Desktop(selected: s.rows[1].id), "desktop", 940, 530)

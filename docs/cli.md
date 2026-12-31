@@ -33,6 +33,10 @@ Press **m** in the dashboard to switch between **READ ONLY** and **LIVE**. The h
 
 Live mode requires a complete snapshot from the service. Press **m** to connect or start it. If startup fails, the dashboard stays read-only and shows the reason. A direct scan cannot show schedules. If a live connection drops, pending edits are discarded. Press **m** to reconnect and enable changes again. Demo sessions stay isolated.
 
+## Developer files
+
+Use `./build/lightkeeper files` to list detected and added files. Use `files add PATH` or `files remove PATH` to manage shortcuts shared with the Mac app. Both accept multiple paths. See [Developer files](files.md) for discovery and examples.
+
 ## One-time queries
 
 These commands do not start the service. Replace `5173` with a port from the list.

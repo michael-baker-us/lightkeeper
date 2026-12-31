@@ -58,12 +58,19 @@ struct ProtectedVisibility: View {
 struct ViewButton: View {
   @EnvironmentObject var store: Store
   @Binding var showing: Bool
-  var projects = false
+  var section = SectionMode.ports
+
+  private var changed: Bool {
+    switch section {
+    case .projects: return store.projectDisplay != ProjectDisplay()
+    case .files: return store.fileDisplay != FileDisplay()
+    case .ports:
+      let options = store.display
+      return options.grouped || options.fullProcess || options.column != .port || !options.ascending
+    }
+  }
 
   var body: some View {
-    let options = store.display
-    let changed = projects ? store.projectDisplay != ProjectDisplay()
-      : options.grouped || options.fullProcess || options.column != .port || !options.ascending
     Button { showing.toggle() } label: {
       HStack(spacing: 4) {
         Image(systemName: "slider.horizontal.3")
@@ -72,7 +79,7 @@ struct ViewButton: View {
       }
       .font(Panel.control).foregroundStyle(showing || changed ? Color.brand : Color.detail)
       .frame(height: Panel.target).contentShape(Rectangle())
-    }.buttonStyle(.plain).help(projects ? "Sort and group projects" : "Sort, group and show full process names")
+    }.buttonStyle(.plain).help(section == .ports ? "Sort, group and show full process names" : "Sort and group " + section.rawValue.lowercased())
       .accessibilityLabel("View options").accessibilityValue(showing ? "Expanded" : "Collapsed")
   }
 }
@@ -89,6 +96,53 @@ struct ViewOptions: View {
       Toggle("Full names", isOn: $store.display.fullProcess)
         .help("Show full process names").accessibilityLabel("Show full process names")
     }.toggleStyle(.checkbox).controlSize(.small).font(Panel.control)
+  }
+}
+
+struct GroupedViewOptions<Field, Grouping>: View
+where Field: RawRepresentable & CaseIterable & Hashable, Field.RawValue == String,
+  Grouping: RawRepresentable & CaseIterable & Hashable, Grouping.RawValue == String {
+  @Binding var column: Field
+  @Binding var ascending: Bool
+  @Binding var grouping: Grouping
+  @Binding var collapsed: Set<String>
+  let groupIDs: [String]
+  let help: String
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Text("Sort by").foregroundStyle(Color.detail)
+      SortControls(column: $column, ascending: $ascending)
+      Spacer(minLength: 0)
+      Text("Group by").foregroundStyle(Color.detail)
+      Menu {
+        Picker("Group by", selection: $grouping) {
+          ForEach(Array(Grouping.allCases), id: \.self) { option in
+            Text(option.rawValue).tag(option)
+          }
+        }.pickerStyle(.inline)
+      } label: {
+        HStack(spacing: 4) {
+          Text(grouping.rawValue)
+          Image(systemName: "chevron.down").font(Panel.chevron).accessibilityHidden(true)
+        }.panelControl(width: Panel.fieldWidth)
+      }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)
+        .accessibilityLabel("Group by").accessibilityValue(grouping.rawValue)
+        .help(help)
+      if !groupIDs.isEmpty {
+        let closed = groupIDs.allSatisfy(collapsed.contains)
+        let label = closed ? "Expand all groups" : "Collapse all groups"
+        Button {
+          collapsed = closed ? [] : Set(groupIDs)
+        } label: {
+          VStack(spacing: closed ? 1 : 0) {
+            Image(systemName: closed ? "chevron.up" : "chevron.down")
+            Image(systemName: closed ? "chevron.down" : "chevron.up")
+          }.font(.system(size: 8, weight: .bold)).foregroundStyle(Color.brand)
+            .panelControl(width: Panel.target)
+        }.buttonStyle(.plain).accessibilityLabel(label).help(label)
+      }
+    }.controlSize(.small).font(Panel.control).frame(maxWidth: 430, alignment: .leading)
   }
 }
 

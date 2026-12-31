@@ -38,6 +38,7 @@ lightkeeper {projects | git} [--json] [--hide-protected] [--show-hidden]
 lightkeeper git details PATH [--json]
 lightkeeper git fetch PATH REMOTE DESTINATION --yes
 lightkeeper {pin | unpin | hide | unhide} [PATH]
+lightkeeper files [add PATH... | remove PATH...] [--json]
 lightkeeper rescan
 lightkeeper folders [add PATH | remove PATH | exclude PATH | include PATH | reset]
 lightkeeper folders {hide | unhide} PATH
@@ -109,6 +110,12 @@ func run(args []string) int {
 	}
 	if options.Grouped && (jsonMode || len(rest) > 0 && rest[0] != "ls") {
 		return fail(2, "--group is available for the dashboard and plain ls only")
+	}
+	if len(rest) > 0 && rest[0] == "files" {
+		if sim != nil || yes || id != "" {
+			return fail(2, usage)
+		}
+		return files(rest[1:], jsonMode)
 	}
 	if len(rest) > 1 && rest[0] == "git" && sim == nil && id == "" && !options.HideProtected {
 		return gitAction(ctx, rest[1:], jsonMode, yes)

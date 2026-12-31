@@ -78,7 +78,7 @@ struct WorkspaceList: View {
               .frame(minWidth: Panel.target, minHeight: Panel.target).contentShape(Rectangle())
           }.buttonStyle(.plain).accessibilityLabel("\(action) (\(hiddenCount))").help(action)
         }
-        if !compact { ViewButton(showing: $showingView, projects: true) }
+        if !compact { ViewButton(showing: $showingView, section: .projects) }
         ProjectFolders(compact: compact)
         Button { store.loadProjects() } label: {
           if store.loadingProjects {

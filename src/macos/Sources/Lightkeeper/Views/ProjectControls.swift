@@ -6,40 +6,10 @@ struct ProjectViewOptions: View {
   @Binding var collapsed: Set<String>
 
   var body: some View {
-    let grouping = store.projectDisplay.grouping
-    HStack(spacing: 8) {
-      Text("Sort by").foregroundStyle(Color.detail)
-      SortControls(column: $store.projectDisplay.column, ascending: $store.projectDisplay.ascending)
-      Spacer(minLength: 0)
-      Text("Group by").foregroundStyle(Color.detail)
-      Menu {
-        Picker("Group by", selection: $store.projectDisplay.grouping) {
-          ForEach(ProjectGrouping.allCases, id: \.self) { option in
-            Text(option.rawValue).tag(option)
-          }
-        }.pickerStyle(.inline)
-      } label: {
-        HStack(spacing: 4) {
-          Text(grouping.rawValue)
-          Image(systemName: "chevron.down").font(Panel.chevron).accessibilityHidden(true)
-        }.panelControl(width: Panel.fieldWidth)
-      }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)
-        .accessibilityLabel("Group by").accessibilityValue(grouping.rawValue)
-        .help("Group projects by folder, activity, branch or Git status")
-      if grouping != .none && !groups.isEmpty {
-        let closed = groups.allSatisfy { collapsed.contains($0.id) }
-        let label = closed ? "Expand all groups" : "Collapse all groups"
-        Button {
-          collapsed = closed ? [] : Set(groups.map(\.id))
-        } label: {
-          VStack(spacing: closed ? 1 : 0) {
-            Image(systemName: closed ? "chevron.up" : "chevron.down")
-            Image(systemName: closed ? "chevron.down" : "chevron.up")
-          }.font(.system(size: 8, weight: .bold)).foregroundStyle(Color.brand)
-            .panelControl(width: Panel.target)
-        }.buttonStyle(.plain).accessibilityLabel(label).help(label)
-      }
-    }.controlSize(.small).font(Panel.control).frame(maxWidth: 430, alignment: .leading)
+    GroupedViewOptions(column: $store.projectDisplay.column, ascending: $store.projectDisplay.ascending,
+      grouping: $store.projectDisplay.grouping, collapsed: $collapsed,
+      groupIDs: store.projectDisplay.grouping == .none ? [] : groups.map(\.id),
+      help: "Group projects by folder, activity, branch or Git status")
   }
 }
 

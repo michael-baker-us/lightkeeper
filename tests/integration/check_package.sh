@@ -18,6 +18,17 @@ mkdir "$HOME"
 # Use the extracted helper and CLI interchangeably against an isolated home.
 export HOME="$(cd "$HOME" && pwd -P)"
 helper=Lightkeeper.app/Contents/Helpers/lightkeeper
+# File commands share path-only preferences, independent of the service.
+printf '%s\n' 'fixture-private-value' > "$HOME/.npmrc"
+custom="$HOME/custom config"
+printf '%s\n' 'fixture-private-value' > "$custom"
+./lightkeeper files add "$custom" --json | grep -Fq "$HOME/.npmrc"
+"$helper" files --json | grep -Fq "$custom"
+if "$helper" files --json | grep -q 'fixture-private-value'; then exit 1; fi
+if ./lightkeeper --demo files add "$custom" >/dev/null 2>&1; then exit 1; fi
+"$helper" files remove "$custom" --json >/dev/null
+if ./lightkeeper files | grep -Fq "$custom"; then exit 1; fi
+cmp "$HOME/.npmrc" "$custom"
 parent="$HOME/unusual path/team/department"
 repo="$parent/test-project"
 "$helper" folders index | grep -q 'Indexed 0'

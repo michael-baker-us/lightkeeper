@@ -3,6 +3,15 @@ import SwiftUI
 enum SectionMode: String, CaseIterable {
   case projects = "Projects"
   case ports = "Ports"
+  case files = "Files"
+
+  var searchPrompt: String {
+    switch self {
+    case .projects: return "Project, branch or port"
+    case .ports: return "Port, repo or process"
+    case .files: return "File, tool or path"
+    }
+  }
 }
 
 struct GitStatus: Decodable {
@@ -86,7 +95,7 @@ enum WorkspaceClient {
       } ?? launchURL
       let url = bundle.appendingPathComponent("Contents/Helpers/lightkeeper")
       guard FileManager.default.isExecutableFile(atPath: url.path) else {
-        throw Failure(message: "Project helper unavailable. Reopen Lightkeeper or reinstall the app.")
+        throw Failure(message: "Lightkeeper helper unavailable. Reopen Lightkeeper or reinstall the app.")
       }
       return url
     }
