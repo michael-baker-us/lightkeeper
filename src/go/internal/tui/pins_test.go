@@ -27,7 +27,7 @@ func TestDashboardPinAcrossTabs(t *testing.T) {
 	if m.work.count != 1 || !m.work.rows[m.work.index].Pinned {
 		t.Fatal(m.render())
 	}
-	driveDemo(t, m, "tab", "P", "j", "P", "F", "F", "F")
+	driveDemo(t, m, "tab", "P", "j", "P", "F", "F", "F", "F", "F")
 	if m.files.count != 1 || !m.files.selected().Pinned {
 		t.Fatal(m.render())
 	}

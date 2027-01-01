@@ -35,7 +35,7 @@ func TestDashboardNavigation(t *testing.T) {
 		t.Fatal(m.render())
 	}
 	driveDemo(t, m, "tab")
-	if m.tab != filesTab || m.files.count != 6 || len(m.files.rows) != 6 || !m.files.selected().header() {
+	if m.tab != filesTab || m.files.count != 9 || len(m.files.rows) != 9 || !m.files.selected().header() {
 		t.Fatal(m.render())
 	}
 	driveDemo(t, m, "G", "left", "tab")
@@ -51,7 +51,7 @@ func TestDashboardNavigation(t *testing.T) {
 		t.Fatal(m.render())
 	}
 	driveDemo(t, m, "tab")
-	if m.files.open("Added") || m.files.count != 6 {
+	if m.files.open("Added") || m.files.count != 9 {
 		t.Fatal(m.render())
 	}
 	driveDemo(t, m, "/", "npm", "enter", "s", "S")
@@ -66,7 +66,15 @@ func TestDashboardNavigation(t *testing.T) {
 	if m.tab != filesTab || m.files.count != 2 || !m.files.descending {
 		t.Fatal(m.render())
 	}
-	driveDemo(t, m, "esc", "F", "F")
+	driveDemo(t, m, "esc", "F")
+	if m.files.count != 6 {
+		t.Fatal(m.render())
+	}
+	driveDemo(t, m, "F")
+	if m.files.count != 3 || !strings.Contains(m.render(), "code-review") || !strings.Contains(m.render(), "Instructions") {
+		t.Fatal(m.render())
+	}
+	driveDemo(t, m, "F", "F")
 	if m.files.count != 1 || !m.files.open("Added") {
 		t.Fatal(m.render())
 	}
@@ -209,7 +217,7 @@ func TestViewBadges(t *testing.T) {
 	m.ctx = context.Background()
 	driveDemo(t, m, "g", "F")
 	for _, tc := range []struct{ filter, group string }{
-		{"Scheduled", "project"}, {"Running", "folder"}, {"Detected", "tool"},
+		{"Scheduled", "project"}, {"Running", "folder"}, {"Configs", "tool"},
 	} {
 		for _, w := range []int{46, 80} {
 			m.w = w
@@ -226,7 +234,7 @@ func TestViewBadges(t *testing.T) {
 	if width(title) != m.w || !strings.Contains(title, "[Changed] 4 [Git status]") {
 		t.Fatal(title)
 	}
-	title = m.viewTop("Files · All 6", "none", "", "default↑", "")
+	title = m.viewTop("Files · All 9", "none", "", "default↑", "")
 	if strings.Contains(title, "[") {
 		t.Fatal(title)
 	}

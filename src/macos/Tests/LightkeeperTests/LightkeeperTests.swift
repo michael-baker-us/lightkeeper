@@ -212,6 +212,25 @@ final class LightkeeperTests: XCTestCase {
     }
   }
 
+  func testAIToolFiles() throws {
+    let json = #"[{"path":"/demo/.agents/skills/code-review/SKILL.md","tool":"Shared Skills","kind":"Skill","added":false,"available":true,"pinned":true},{"path":"/demo/.claude/CLAUDE.md","tool":"Claude Code","kind":"Instructions","added":false,"available":true},{"path":"/demo/.npmrc","tool":"npm","added":false,"available":true}]"#
+    let files = try JSONDecoder().decode([DeveloperFile].self, from: Data(json.utf8))
+    let ai = files.filter(FileFilter.ai.includes)
+    XCTAssertEqual(ai.map(\.name), ["code-review", "CLAUDE.md"])
+    XCTAssertEqual(files.filter(FileFilter.configs.includes).map(\.name), [".npmrc"])
+    XCTAssertTrue(ai[0].matches("review"))
+    XCTAssertTrue(ai[1].matches("instructions"))
+    XCTAssertEqual(ai[0].folder, "/demo/.agents/skills")
+    XCTAssertEqual(FileDisplay().sections(ai).map(\.id), ["Shared Skills", "Claude Code"])
+    let template = FileTemplate(id: "shared-skill", tool: "Shared Skills", kind: "Skill",
+      path: ai[0].folder, suffix: "/SKILL.md")
+    XCTAssertTrue(template.accepts("code-review"))
+    XCTAssertEqual(template.destination("code-review"), ai[0].path)
+    for name in ["", "../escape", "two--parts", "A B", String(repeating: "a", count: 65)] {
+      XCTAssertFalse(template.accepts(name))
+    }
+  }
+
   func testDeveloperFiles() throws {
     let json = #"[{"path":"/Users/demo/.npmrc","tool":"npm","added":false,"available":true},{"path":"/Users/demo/Developer/local.env","tool":"","added":true,"available":false}]"#
     let files = try JSONDecoder().decode([DeveloperFile].self, from: Data(json.utf8))
@@ -1046,6 +1065,30 @@ final class LightkeeperTests: XCTestCase {
       try render(MenuPanel(section: .files), "menu-files", 394)
       try render(MenuPanel(section: .files, navigation: .init(fileFilter: .added)), "menu-files-filtered", 394)
       try render(Desktop(), "desktop-files", 940, 530)
+      let configs = store.files.items
+      store.files.items += [
+        DeveloperFile(path: "/Users/demo/.agents/skills/code-review/SKILL.md", tool: "Shared Skills",
+          added: false, available: true, pinned: true, kind: "Skill"),
+        DeveloperFile(path: "/Users/demo/.claude/CLAUDE.md", tool: "Claude Code",
+          added: false, available: true, kind: "Instructions"),
+        DeveloperFile(path: "/Users/demo/.claude/skills/release-notes/SKILL.md", tool: "Claude Code",
+          added: false, available: true, kind: "Skill"),
+        DeveloperFile(path: "/Users/demo/.codex/config.toml", tool: "Codex",
+          added: false, available: true, kind: "Settings"),
+        DeveloperFile(path: "/Users/demo/.cursor/rules/testing.mdc", tool: "Cursor",
+          added: false, available: true, kind: "Rule"),
+        DeveloperFile(path: "/Users/demo/.gemini/GEMINI.md", tool: "Gemini CLI",
+          added: false, available: true, kind: "Instructions"),
+        DeveloperFile(path: "/Users/demo/.copilot/copilot-instructions.md", tool: "GitHub Copilot",
+          added: false, available: true, kind: "Instructions"),
+      ]
+      try render(MenuPanel(section: .files, navigation: .init(fileFilter: .ai)), "menu-ai-tools", 394)
+      try render(Desktop(navigation: .init(fileFilter: .ai)), "desktop-ai-tools", 940, 530)
+      let skill = FileTemplate(id: "shared-skill", tool: "Shared Skills", kind: "Skill",
+        path: "/Users/demo/.agents/skills", suffix: "/SKILL.md")
+      try render(FileList(library: store.files, query: .constant(""), showingView: .constant(false),
+        compact: true, filter: .constant(.ai), creating: skill), "ai-create", 394)
+      store.files.items = configs
       store.fileDisplay = FileDisplay(column: .name, grouping: .source)
       try render(MenuPanel(section: .files, showingView: true), "menu-file-options", 394)
       try render(Desktop(showingView: true), "desktop-file-options", 490, 420)

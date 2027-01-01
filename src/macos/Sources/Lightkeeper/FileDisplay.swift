@@ -29,8 +29,8 @@ enum FileGrouping: String, CaseIterable {
   func key(_ file: DeveloperFile) -> String {
     switch self {
     case .none: return ""
-    case .folder: return (file.path as NSString).deletingLastPathComponent
-    case .tool: return file.source
+    case .folder: return file.folder
+    case .tool: return file.toolGroup
     case .source: return file.added ? "Added" : "Detected"
     }
   }

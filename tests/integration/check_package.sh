@@ -14,6 +14,7 @@ cmp lightkeeper Lightkeeper.app/Contents/Helpers/lightkeeper
 Lightkeeper.app/Contents/Helpers/lightkeeper --demo projects --json | grep -q snowshift
 ./lightkeeper --demo inspect 5173 | grep -q 'feat/hollow-crown'
 unset LIGHTKEEPER_HOME PORTSIDE_HOME XDG_CONFIG_HOME GIT_CONFIG_GLOBAL
+unset CODEX_HOME CLAUDE_CONFIG_DIR COPILOT_HOME
 export HOME="$tmp/test user"
 mkdir "$HOME"
 # Use the extracted helper and CLI interchangeably against an isolated home.
@@ -30,6 +31,22 @@ if ./lightkeeper --demo files add "$custom" >/dev/null 2>&1; then exit 1; fi
 "$helper" files remove "$custom" --json >/dev/null
 if ./lightkeeper files | grep -Fq "$custom"; then exit 1; fi
 cmp "$HOME/.npmrc" "$custom"
+# Create through the same request as the app and manage it from the CLI.
+skill="$HOME/.agents/skills/code-review/SKILL.md"
+./lightkeeper files templates | grep -q shared-skill
+if ./lightkeeper --demo files create shared-skill code-review >/dev/null 2>&1; then exit 1; fi
+if ./lightkeeper --read-only files create shared-skill code-review >/dev/null 2>&1; then exit 1; fi
+"$helper" files library --json create shared-skill code-review | grep -Fq "\"created\":\"$skill\""
+test -s "$skill"
+./lightkeeper files pin "$skill" >/dev/null
+./lightkeeper files ai | grep -Fq '★ Shared Skills'
+printf '%s\n' 'fixture-private-value' > "$skill"
+if ./lightkeeper files create shared-skill code-review >/dev/null 2>&1; then exit 1; fi
+cmp "$HOME/.npmrc" "$skill"
+if "$helper" files library --json | grep -q 'fixture-private-value'; then exit 1; fi
+./lightkeeper files create codex-instructions >/dev/null
+test -f "$HOME/.codex/AGENTS.md"
+if "$helper" files templates | grep -q codex-instructions; then exit 1; fi
 parent="$HOME/unusual path/team/department"
 repo="$parent/test-project"
 "$helper" folders index | grep -q 'Indexed 0'

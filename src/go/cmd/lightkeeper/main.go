@@ -38,7 +38,9 @@ lightkeeper {projects | git} [--json] [--hide-protected] [--show-hidden]
 lightkeeper git details PATH [--json]
 lightkeeper git fetch PATH REMOTE DESTINATION --yes
 lightkeeper {pin | unpin | hide | unhide} [PATH]
-lightkeeper files [add PATH... | remove PATH... | pin PATH | unpin PATH] [--json]
+lightkeeper files [ai | add PATH... | remove PATH... | pin PATH | unpin PATH] [--json]
+lightkeeper files templates [--json]
+lightkeeper files create TEMPLATE [NAME] [--json]
 lightkeeper ports pins [--json]
 lightkeeper ports {pin | unpin} PORT [--target ID] [--json]
 lightkeeper rescan

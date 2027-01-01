@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 )
 
@@ -18,6 +19,7 @@ type DeveloperFile struct {
 	Added     bool   `json:"added"`
 	Available bool   `json:"available"`
 	Pinned    bool   `json:"pinned"`
+	Kind      string `json:"kind,omitempty"`
 }
 
 var addedFiles = pathList{"files.json", 1024}
@@ -90,7 +92,21 @@ func fileDefaults() ([]DeveloperFile, error) {
 	add("Vim", ".vimrc")
 	add("Neovim", filepath.Join(config, "nvim/init.lua"), filepath.Join(config, "nvim/init.vim"))
 	add("VS Code", "Library/Application Support/Code/User/settings.json", "Library/Application Support/Code/User/keybindings.json")
-	return files, nil
+	ai, err := aiDefaults()
+	for _, f := range ai {
+		if !seen[f.Path] {
+			seen[f.Path] = true
+			files = append(files, f)
+		}
+	}
+	return files, err
+}
+
+func (f DeveloperFile) Name() string {
+	if f.Kind == "Skill" {
+		return filepath.Base(filepath.Dir(f.Path))
+	}
+	return filepath.Base(f.Path)
 }
 
 func regularFile(path string) bool {
@@ -98,7 +114,7 @@ func regularFile(path string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-// DeveloperFiles checks a fixed set of paths on demand, never a directory tree.
+// DeveloperFiles is on demand and never reads file contents.
 func DeveloperFiles(dir string) ([]DeveloperFile, error) {
 	defaults, err := fileDefaults()
 	if err != nil {
@@ -108,22 +124,49 @@ func DeveloperFiles(dir string) ([]DeveloperFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	files := make([]DeveloperFile, 0, len(paths)+len(defaults))
-	for _, path := range paths {
-		files = append(files, DeveloperFile{Path: path, Added: true, Available: regularFile(path)})
-	}
-	for _, file := range defaults {
-		if !slices.Contains(paths, file.Path) && regularFile(file.Path) {
-			file.Available = true
-			files = append(files, file)
-		}
-	}
 	pinned, err := filePins.read(dir)
 	if err != nil {
 		return nil, err
 	}
-	for i := range files {
-		files[i].Pinned = slices.Contains(pinned, files[i].Path)
+	known := make(map[string]DeveloperFile, len(defaults))
+	for _, f := range defaults {
+		known[f.Path] = f
+	}
+	files := make([]DeveloperFile, 0, len(paths)+len(defaults))
+	// Multiple assistants can link the very same file. Keep a pinned
+	// shortcut when possible and never merge distinct files by name.
+	skills := make(map[[2]uint64]int)
+	add := func(f DeveloperFile) {
+		info, err := os.Stat(f.Path)
+		f.Available = err == nil && info.Mode().IsRegular()
+		if !f.Available && !f.Added {
+			return
+		}
+		f.Pinned = slices.Contains(pinned, f.Path)
+		if f.Available && f.Kind == "Skill" {
+			stat := info.Sys().(*syscall.Stat_t)
+			id := [2]uint64{uint64(stat.Dev), uint64(stat.Ino)}
+			if index, ok := skills[id]; ok {
+				if f.Pinned && !files[index].Pinned {
+					files[index] = f
+				}
+				files[index].Tool = "Shared Skills"
+				return
+			}
+			skills[id] = len(files)
+		}
+		files = append(files, f)
+	}
+	for _, path := range paths {
+		f := known[path]
+		f.Path, f.Added = path, true
+		add(f)
+		delete(known, path)
+	}
+	for _, f := range defaults {
+		if _, ok := known[f.Path]; ok {
+			add(f)
+		}
 	}
 	return files, nil
 }

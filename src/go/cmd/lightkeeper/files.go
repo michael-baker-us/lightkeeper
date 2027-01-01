@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"text/tabwriter"
 
 	"lightkeeper/internal/project"
@@ -14,11 +16,53 @@ func files(args []string, jsonMode bool) int {
 	if err := transport.ValidateHome(dir); err != nil {
 		return fail(1, err.Error())
 	}
-	if len(args) == 2 && (args[0] == "pin" || args[0] == "unpin") {
+	library := jsonMode && len(args) > 0 && args[0] == "library"
+	if library {
+		args = args[1:]
+	}
+	aiOnly := len(args) == 1 && args[0] == "ai"
+	var created string
+	if len(args) == 1 && args[0] == "templates" {
+		templates, err := project.MissingTemplates()
+		if err != nil {
+			return fail(1, err.Error())
+		}
+		if jsonMode {
+			return encode(templates)
+		}
+		w := tabwriter.NewWriter(os.Stdout, 0, 1, 3, ' ', 0)
+		fmt.Fprintln(w, "TEMPLATE\tTOOL\tDESTINATION")
+		for _, t := range templates {
+			path := t.Path
+			if t.Suffix != "" {
+				path = filepath.Join(path, "<name>"+t.Suffix)
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\n", t.ID, t.Tool, path)
+		}
+		if err := w.Flush(); err != nil {
+			return fail(1, err.Error())
+		}
+		return 0
+	}
+	if (len(args) == 2 || len(args) == 3) && args[0] == "create" {
+		var name string
+		if len(args) == 3 {
+			name = args[2]
+		}
+		path, err := project.CreateAIFile(args[1], name)
+		if err != nil {
+			return fail(1, err.Error())
+		}
+		created = path
+		if !jsonMode {
+			fmt.Println("Created", path)
+			return 0
+		}
+	} else if len(args) == 2 && (args[0] == "pin" || args[0] == "unpin") {
 		if err := project.PinFile(dir, args[1], args[0] == "pin"); err != nil {
 			return fail(1, err.Error())
 		}
-	} else if len(args) > 0 {
+	} else if len(args) > 0 && !aiOnly {
 		if len(args) < 2 || (args[0] != "add" && args[0] != "remove") {
 			return fail(2, usage)
 		}
@@ -30,18 +74,32 @@ func files(args []string, jsonMode bool) int {
 	if err != nil {
 		return fail(1, err.Error())
 	}
+	if library {
+		templates, err := project.MissingTemplates()
+		if err != nil {
+			return fail(1, err.Error())
+		}
+		return encode(map[string]any{"files": items, "templates": templates, "created": created})
+	}
+	if aiOnly {
+		items = slices.DeleteFunc(items, func(f project.DeveloperFile) bool { return f.Kind == "" })
+	}
 	if jsonMode {
 		return encode(items)
 	}
 	if len(items) == 0 {
+		if aiOnly {
+			fmt.Println("No AI tool files found · use lightkeeper files templates")
+			return 0
+		}
 		fmt.Println("No developer files found · use lightkeeper files add PATH")
 		return 0
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 1, 3, ' ', 0)
-	fmt.Fprintln(w, "SOURCE\tPATH")
+	fmt.Fprintln(w, "SOURCE\tFILE\tTYPE\tPATH")
 	for _, file := range items {
 		label := file.Tool
-		if file.Added {
+		if file.Added && file.Tool == "" {
 			label = "Added"
 		}
 		if !file.Available {
@@ -50,7 +108,11 @@ func files(args []string, jsonMode bool) int {
 		if file.Pinned {
 			label = "★ " + label
 		}
-		fmt.Fprintf(w, "%s\t%s\n", label, file.Path)
+		kind := file.Kind
+		if kind == "" {
+			kind = "Config"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", label, file.Name(), kind, file.Path)
 	}
 	if err := w.Flush(); err != nil {
 		return fail(1, err.Error())

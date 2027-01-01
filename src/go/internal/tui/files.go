@@ -20,7 +20,7 @@ import (
 
 var fileSorts = [...]string{"default", "name", "folder", "tool", "source"}
 var fileGroups = [...]string{"tool", "source", "none", "folder"}
-var fileFilters = [...]string{"All", "Detected", "Added", "Pinned"}
+var fileFilters = [...]string{"All", "Configs", "AI Tools", "Detected", "Added", "Pinned"}
 
 type fileState struct {
 	items                              []project.DeveloperFile
@@ -65,6 +65,9 @@ func (m *state) readFiles() tea.Cmd {
 				{Path: "/Users/demo/.gitconfig", Tool: "Git", Available: true},
 				{Path: "/Users/demo/.ssh/config", Tool: "SSH", Available: true},
 				{Path: "/Users/demo/.zshrc", Tool: "Zsh", Available: true},
+				{Path: "/Users/demo/.claude/CLAUDE.md", Tool: "Claude Code", Kind: "Instructions", Available: true},
+				{Path: "/Users/demo/.codex/AGENTS.md", Tool: "Codex", Kind: "Instructions", Available: true},
+				{Path: "/Users/demo/.agents/skills/code-review/SKILL.md", Tool: "Shared Skills", Kind: "Skill", Available: true},
 			}}
 		}
 		dir := transport.Home()
@@ -79,11 +82,17 @@ func (m *state) readFiles() tea.Cmd {
 func fileKey(f project.DeveloperFile, field string) string {
 	switch field {
 	case "folder":
+		if f.Kind == "Skill" {
+			return filepath.Dir(filepath.Dir(f.Path))
+		}
 		return filepath.Dir(f.Path)
 	case "name":
-		return filepath.Base(f.Path)
+		return f.Name()
 	case "tool":
-		if f.Added {
+		if f.Kind == "Skill" && f.Tool != "Shared Skills" {
+			return f.Tool + " · Skills"
+		}
+		if f.Added && f.Tool == "" {
 			return "Added"
 		}
 		return f.Tool
@@ -110,14 +119,25 @@ func (f *fileState) rebuild() {
 	q := strings.ToLower(strings.TrimSpace(f.search))
 	rows := make([]fileRow, 0, len(f.items))
 	for _, item := range f.items {
-		if filter == "Pinned" {
+		switch filter {
+		case "Pinned":
 			if !item.Pinned {
 				continue
 			}
-		} else if filter != "All" && fileKey(item, "source") != filter {
-			continue
+		case "Configs":
+			if item.Kind != "" {
+				continue
+			}
+		case "AI Tools":
+			if item.Kind == "" {
+				continue
+			}
+		case "Detected", "Added":
+			if fileKey(item, "source") != filter {
+				continue
+			}
 		}
-		if q != "" && !strings.Contains(strings.ToLower(item.Path), q) && !strings.Contains(strings.ToLower(fileKey(item, "tool")), q) {
+		if q != "" && !strings.Contains(strings.ToLower(item.Path+" "+fileKey(item, "tool")+" "+item.Kind), q) {
 			continue
 		}
 		rows = append(rows, fileRow{DeveloperFile: item, group: fileKey(item, grouping)})
@@ -137,7 +157,7 @@ func (f *fileState) rebuild() {
 		if order := compareText(fileKey(a.DeveloperFile, field), fileKey(b.DeveloperFile, field)); order != 0 {
 			return order
 		}
-		return cmp.Or(compareText(filepath.Base(a.Path), filepath.Base(b.Path)), strings.Compare(a.Path, b.Path))
+		return cmp.Or(compareText(a.Name(), b.Name()), strings.Compare(a.Path, b.Path))
 	})
 	if grouping == "none" {
 		f.rows = rows
@@ -280,7 +300,11 @@ func (m *state) fileLines() []string {
 	base := fmt.Sprintf("Files · %s %d", filterLabel(fileFilters[f.filter]), f.count)
 	lines := []string{m.viewTop(base, fileGroups[f.group], f.search, order, status)}
 	name := min(28, (w-6)/3)
-	lines = append(lines, m.box(m.c("  "+pad("FILE", name)+pad("TOOL", 14)+"PATH", dim), w))
+	detail := "TOOL"
+	if fileFilters[f.filter] == "AI Tools" && fileGroups[f.group] == "tool" {
+		detail = "TYPE"
+	}
+	lines = append(lines, m.box(m.c("  "+pad("FILE", name)+pad(detail, 16)+"PATH", dim), w))
 	n := max(1, m.h-9)
 	start := min(max(0, f.index-n/2), max(0, len(f.rows)-n))
 	for i := start; i < min(start+n, len(f.rows)); i++ {
@@ -298,25 +322,35 @@ func (m *state) fileLines() []string {
 			lines = append(lines, m.box(m.paint.style(mark+arrow+pad(model.Clean(r.group), w-6-width(arrow+count))+count, cyan, back, true), w))
 			continue
 		}
-		source, col := fileKey(r.DeveloperFile, "tool"), dim
+		source, col := r.Tool, dim
+		if source == "" {
+			source = "Added"
+		}
+		if detail == "TYPE" {
+			source = r.Kind
+			col = purple
+		}
 		if r.Added {
 			col = mint
 		}
 		if !r.Available {
 			source, col = "Unavailable", gold
 		}
-		filename := filepath.Base(r.Path)
+		filename := r.Name()
 		if r.Pinned {
 			filename = "★ " + filename
 		}
 		cell := m.paint.style(mark, cyan, back, true) + m.paint.style(pad(model.Clean(filename), name-1)+" ", fg, back, i == f.index)
-		cell += m.paint.style(pad(source, 14), col, back, false) + m.paint.style(pad(model.Clean(r.Path), w-name-20), dim, back, false)
+		cell += m.paint.style(pad(source, 16), col, back, false) + m.paint.style(pad(model.Clean(r.Path), w-name-22), dim, back, false)
 		lines = append(lines, m.box(cell, w))
 	}
 	if len(f.rows) == 0 {
 		text := "No files · lightkeeper files add PATH"
 		if f.search != "" || f.filter != 0 {
 			text = "No matching files · Esc clears filters"
+		}
+		if f.search == "" && fileFilters[f.filter] == "AI Tools" {
+			text = "No AI files · lightkeeper files templates"
 		}
 		if f.busy {
 			text = "Checking files…"

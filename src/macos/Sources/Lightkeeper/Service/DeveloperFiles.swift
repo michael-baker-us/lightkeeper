@@ -6,22 +6,60 @@ struct DeveloperFile: Identifiable, Decodable {
   let added: Bool
   let available: Bool
   var pinned: Bool?
+  var kind: String?
   var isPinned: Bool { pinned == true }
 
   var id: String { path }
   var url: URL { URL(fileURLWithPath: path, isDirectory: false) }
-  var name: String { (path as NSString).lastPathComponent }
+  var isSkill: Bool { kind == "Skill" }
+  var name: String { isSkill ? url.deletingLastPathComponent().lastPathComponent : url.lastPathComponent }
+  var toolGroup: String { isSkill && tool != "Shared Skills" ? tool + " · Skills" : source }
+  var folder: String {
+    let parent = url.deletingLastPathComponent()
+    return isSkill ? parent.deletingLastPathComponent().path : parent.path
+  }
+  var symbol: String {
+    if !available { return "exclamationmark.triangle" }
+    switch kind {
+    case "Skill": return "sparkles"
+    case "Instructions": return "text.book.closed"
+    case "Rule": return "list.bullet.rectangle"
+    case "Settings": return "slider.horizontal.3"
+    default: return added ? "doc.badge.plus" : "doc.text"
+    }
+  }
   var location: String { (path as NSString).abbreviatingWithTildeInPath }
-  var source: String { added ? "Added" : tool }
+  var source: String { tool.isEmpty ? "Added" : tool }
   func matches(_ query: String) -> Bool {
     query.isEmpty || location.localizedCaseInsensitiveContains(query)
-      || path.localizedCaseInsensitiveContains(query) || source.localizedCaseInsensitiveContains(query)
+      || path.localizedCaseInsensitiveContains(query) || toolGroup.localizedCaseInsensitiveContains(query)
+      || kind?.localizedCaseInsensitiveContains(query) == true
   }
+}
+
+struct FileTemplate: Identifiable, Decodable {
+  let id, tool, kind, path, suffix: String
+  var named: Bool { !suffix.isEmpty }
+  var label: String { named ? "New \(kind.lowercased())…" : (path as NSString).lastPathComponent }
+  func destination(_ name: String) -> String {
+    if !named { return path }
+    return (path as NSString).appendingPathComponent((name.isEmpty ? "<name>" : name) + suffix)
+  }
+  func accepts(_ name: String) -> Bool {
+    !named || (name.utf8.count <= 64 && name.range(of: "^[a-z0-9]+(-[a-z0-9]+)*\\z", options: .regularExpression) != nil)
+  }
+}
+
+private struct FileResponse: Decodable {
+  let files: [DeveloperFile]
+  let templates: [FileTemplate]
+  let created: String
 }
 
 // Independent of the port service. Only check paths on demand, never on a scan.
 @MainActor final class FileLibrary: ObservableObject {
   @Published var items: [DeveloperFile] = []
+  @Published private(set) var templates: [FileTemplate] = []
   @Published private(set) var busy = false
   @Published var error: String?
   @Published private(set) var choosing = false
@@ -32,16 +70,24 @@ struct DeveloperFile: Identifiable, Decodable {
     error = nil
     DispatchQueue.global(qos: .userInitiated).async {
       let result = Result {
-        let data = try WorkspaceClient.run(["files", "--json"] + change)
-        return try JSONDecoder().decode([DeveloperFile].self, from: data)
+        let data = try WorkspaceClient.run(["files", "library", "--json"] + change)
+        return try JSONDecoder().decode(FileResponse.self, from: data)
       }
       DispatchQueue.main.async { [weak self] in
         guard let self else { return }
         self.busy = false
         switch result {
-        case .success(let files):
-          self.items = files
-          onSuccess?(files)
+        case .success(let response):
+          self.items = response.files
+          self.templates = response.templates
+          onSuccess?(response.files)
+          if !response.created.isEmpty {
+            if let file = response.files.first(where: { $0.path == response.created }) {
+              self.edit(file)
+            } else {
+              self.error = "Created \(response.created). Refresh Files to check its location."
+            }
+          }
         case .failure(let failure): self.error = failure.localizedDescription
         }
       }

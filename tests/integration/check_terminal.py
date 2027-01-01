@@ -85,6 +85,8 @@ for finish in (b'q',b'\x03',signal.SIGINT):
         assert b"name" in send(b"s")
         send(b"S")
         assert b"source" in send(b"g")
+        assert b"Configs" in send(b"F")
+        assert b"AI Tools" in send(b"F")
         assert b"Detected" in send(b"F")
         assert b"by project" in send(b"\t")
         assert b"expand" in send(b"G")

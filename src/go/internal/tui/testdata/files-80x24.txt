@@ -1,23 +1,23 @@
- ◐ LIGHTKEEPER   6 files                                         DEMO  16:00:00
-╭─ Files · All 6 [by tool] ───────────────────────────────────────── default↑ ─╮
-│   FILE                    TOOL          PATH                                 │
+ ◐ LIGHTKEEPER   9 files                                         DEMO  16:00:00
+╭─ Files · All 9 [by tool] ───────────────────────────────────────── default↑ ─╮
+│   FILE                    TOOL            PATH                               │
 │ › ▾ Added                                                             1 file │
-│   .env.local              Added         /Users/demo/Developer/Snowshift/.en… │
+│   .env.local              Added           /Users/demo/Developer/Snowshift/.… │
+│   ▾ Claude Code                                                       1 file │
+│   CLAUDE.md               Claude Code     /Users/demo/.claude/CLAUDE.md      │
+│   ▾ Codex                                                             1 file │
+│   AGENTS.md               Codex           /Users/demo/.codex/AGENTS.md       │
 │   ▾ Git                                                               1 file │
-│   .gitconfig              Git           /Users/demo/.gitconfig               │
+│   .gitconfig              Git             /Users/demo/.gitconfig             │
 │   ▾ npm                                                               1 file │
-│   .npmrc                  npm           /Users/demo/.npmrc                   │
+│   .npmrc                  npm             /Users/demo/.npmrc                 │
 │   ▾ npm global                                                        1 file │
-│   npmrc                   npm global    /opt/homebrew/etc/npmrc              │
+│   npmrc                   npm global      /opt/homebrew/etc/npmrc            │
+│   ▾ Shared Skills                                                     1 file │
+│   code-review             Shared Skills   /Users/demo/.agents/skills/code-r… │
 │   ▾ SSH                                                               1 file │
-│   config                  SSH           /Users/demo/.ssh/config              │
-│   ▾ Zsh                                                               1 file │
-│   .zshrc                  Zsh           /Users/demo/.zshrc                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  Added
-
-
-
 
  / find  F filter  s sort  S reverse  g group
  ↑↓ move  Enter fold  ← collapse  → expand

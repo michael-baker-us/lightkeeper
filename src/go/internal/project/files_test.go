@@ -50,7 +50,7 @@ func TestDeveloperFiles(t *testing.T) {
 		}
 		return slices.DeleteFunc(files, func(f DeveloperFile) bool { return !strings.HasPrefix(f.Path, home+"/") })
 	}
-	want := []DeveloperFile{{user, "npm", false, true, false}, {global, "npm global", false, true, false}, {git, "Git", false, true, false}, {link, "Zsh", false, true, false}}
+	want := []DeveloperFile{{user, "npm", false, true, false, ""}, {global, "npm global", false, true, false, ""}, {git, "Git", false, true, false, ""}, {link, "Zsh", false, true, false, ""}}
 	if got := load(); !slices.Equal(got, want) {
 		t.Fatalf("defaults: %+v", got)
 	}
@@ -67,7 +67,7 @@ func TestDeveloperFiles(t *testing.T) {
 	if err := EditFiles(dir, []string{custom, other, custom, user}, true); err != nil {
 		t.Fatal(err)
 	}
-	added := []DeveloperFile{{custom, "", true, true, false}, {other, "", true, true, false}}
+	added := []DeveloperFile{{custom, "", true, true, false, ""}, {other, "", true, true, false, ""}}
 	if got := load(); !slices.Equal(got, slices.Concat(added, want)) {
 		t.Fatalf("added: %+v", got)
 	}

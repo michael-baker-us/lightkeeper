@@ -34,7 +34,7 @@ Hover over a project, port or file to pin it, or press **Shift+P** in the termin
 
 In **Ports**, set a **Lease** for a duration or a **Curfew** for a local time. A stop affects **every port on that process**. Protected processes are read-only. Saved schedules remain active after you quit.
 
-In **[Files](docs/files.md)**, open detected configs like `~/.npmrc` and `~/.gitconfig` or choose **Add files…** to save your own shortcuts.
+In **[Files](docs/files.md)**, open configs like `~/.npmrc`, manage global instructions and skills under **AI Tools**, or use **+ Add** to save your own shortcuts.
 
 ## CLI
 

@@ -68,11 +68,11 @@ Replace `pin` with `unpin` to remove a pin. For a shared port, specify `--target
 
 ## Developer files
 
-Press **Shift+Tab** from Ports. Files are grouped by tool by default. Use **F** for All, Detected, Added or Pinned. Sort by Default, Name, Folder, Tool or Source, and group by Tool, Source, Folder or None.
+Press **Shift+Tab** from Ports. Files are grouped by tool by default. Press **F** twice from All to see **AI Tools**. The full cycle is All, Configs, AI Tools, Detected, Added and Pinned. Sort by Default, Name, Folder, Tool or Source, and group by Tool, Source, Folder or None.
 
 Press **Return** on a file to open it in the default text editor, **f** to reveal it in Finder or **y** to copy its path. **r** refreshes the list. The demo uses sample paths and disables these external actions. Read-only mode disables opening an editor and changing saved project visibility.
 
-Use `./build/lightkeeper files` to list detected and added files. Use `files add PATH` or `files remove PATH` to manage shortcuts shared with the Mac app. Both accept multiple paths. See [Developer files](files.md) for discovery and examples.
+Use `./build/lightkeeper files` to list detected and added files. Run `files ai` for AI tools or `files templates` to see what you can create. Use `files add PATH` or `files remove PATH` to manage shortcuts shared with the Mac app. Both accept multiple paths. See [Developer files](files.md) for discovery and examples.
 
 ## One-time queries
 

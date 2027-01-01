@@ -224,7 +224,7 @@ func (m *state) helpLines() []string {
 		keys = append(keys, " d Git details   h hidden   H hide/unhide", " r refresh   R rescan   Enter show ports", " f Finder   t Terminal   v VS Code")
 	case filesTab:
 		title = "Files"
-		keys = append(keys, " r refresh   f Finder   y copy path", " lightkeeper files add PATH", " lightkeeper files remove PATH")
+		keys = append(keys, " r refresh   f Finder   y copy path", " lightkeeper files add|remove PATH", " lightkeeper files templates · create ID")
 	default:
 		keys = append(keys, " h protected   p full names   * network", " o browser   y copy URL/address   f Finder")
 		if m.sim != nil {

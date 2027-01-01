@@ -1,10 +1,27 @@
 import SwiftUI
 
 enum FileFilter: String, CaseIterable {
-  case all = "All", detected = "Detected", added = "Added", pinned = "Pinned"
+  case all = "All", configs = "Configs", ai = "AI Tools", detected = "Detected", added = "Added", pinned = "Pinned"
   func includes(_ file: DeveloperFile) -> Bool {
-    if self == .pinned { return file.isPinned }
-    return self == .all || file.added == (self == .added)
+    switch self {
+    case .all: return true
+    case .configs: return file.kind == nil
+    case .ai: return file.kind != nil
+    case .detected: return !file.added
+    case .added: return file.added
+    case .pinned: return file.isPinned
+    }
+  }
+
+  var hint: String {
+    switch self {
+    case .all: return "All files"
+    case .configs: return "Developer files outside AI Tools"
+    case .ai: return "AI instructions, settings, rules and skills"
+    case .detected: return "Automatically detected files"
+    case .added: return "Shortcuts you added"
+    case .pinned: return "Pinned files"
+    }
   }
 }
 
@@ -16,6 +33,8 @@ struct FileList: View {
   let compact: Bool
   private var scope: GroupExpansion.Scope { .files(store.fileDisplay.grouping) }
   @Binding var filter: FileFilter
+  @State var creating: FileTemplate?
+  @State private var newName = ""
 
   private var demo: Bool { store.snapshot?.source == "demo" }
   private var controlsDisabled: Bool { library.busy || library.choosing || demo }
@@ -29,23 +48,9 @@ struct FileList: View {
       ListToolbar(scope: .files(filter, query), compact: compact, showingView: $showingView) {
         FilterButtons(choices: FileFilter.allCases, selection: $filter) { choice in
           matches.filter(choice.includes).count
-        } hint: { choice in
-          choice == .pinned ? "Pinned files" : choice == .added ? "Shortcuts you added" : choice == .detected ? "Automatically detected files" : "All files"
-        }
+        } hint: { $0.hint }
       } actions: {
-        Button {
-          library.choose { selected in
-            query = ""
-            filter = .all
-            store.groupExpansion.reveal(scope, ids: selected.map(store.fileDisplay.grouping.key))
-          }
-        } label: {
-          ViewThatFits(in: .horizontal) {
-            Label("Add files…", systemImage: "plus").font(Panel.control).fixedSize()
-            Image(systemName: "plus").panelIcon()
-          }.frame(height: Panel.target).contentShape(Rectangle())
-        }.buttonStyle(.plain).foregroundStyle(Color.brand)
-          .accessibilityLabel("Add files").disabled(controlsDisabled).help("Add one or more files, including hidden files")
+        addMenu
         Button { library.load() } label: {
           Image(systemName: "arrow.clockwise").panelIcon().foregroundStyle(Color.detail)
         }.buttonStyle(.plain).keyboardShortcut("r").disabled(controlsDisabled)
@@ -53,11 +58,14 @@ struct FileList: View {
       } options: {
         options(groups)
       }
+      if let creating { creationForm(creating) }
       if let error = library.error {
         Text(error).font(Panel.detail).foregroundStyle(PortStyle.danger.ink)
           .fixedSize(horizontal: false, vertical: true).padding(10)
       }
-      if visible.isEmpty {
+      if visible.isEmpty && creating != nil {
+        if !compact { Spacer(minLength: 0) }
+      } else if visible.isEmpty {
         VStack(spacing: 4) {
           if library.busy {
             ProgressView().controlSize(.small)
@@ -66,9 +74,13 @@ struct FileList: View {
           } else if filter == .pinned {
             Text("No pinned files").font(Panel.heading)
             Text("Hover over a file and click the pin.").foregroundStyle(Color.detail)
+          } else if filter == .ai && library.error == nil {
+            Text("No AI tool files found").font(Panel.heading)
+            Text("Use + to create instructions, rules, settings or a skill.")
+              .foregroundStyle(Color.detail)
           } else if library.error == nil {
             Text(filter == .added ? "No added files" : "No files found").font(Panel.heading)
-            Text("Use Add files to keep shortcuts to your own files.")
+            Text("Use + to add shortcuts to your own files.")
               .foregroundStyle(Color.detail)
           }
           if !library.busy && (!query.isEmpty || filter != .all) {
@@ -100,6 +112,73 @@ struct FileList: View {
       }
   }
 
+  private var addMenu: some View {
+    Menu {
+      Button("Add existing files…") {
+        library.choose { selected in
+          query = ""
+          filter = .all
+          store.groupExpansion.reveal(scope, ids: selected.map(store.fileDisplay.grouping.key))
+        }
+      }
+      if !library.templates.isEmpty {
+        Section("Create for AI Tools") {
+          ForEach(Set(library.templates.map(\.tool)).sorted(), id: \.self) { tool in
+            Menu(tool) {
+              ForEach(library.templates.filter { $0.tool == tool }) { template in
+                Button(template.label) {
+                  library.error = nil
+                  newName = ""
+                  creating = template
+                }
+              }
+            }
+          }
+        }
+      }
+    } label: {
+      ViewThatFits(in: .horizontal) {
+        Label("Add", systemImage: "plus").font(Panel.control).fixedSize()
+        Image(systemName: "plus").panelIcon()
+      }.frame(height: Panel.target).contentShape(Rectangle())
+    }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).foregroundStyle(Color.brand)
+      .accessibilityLabel("Add files").disabled(controlsDisabled).help("Add existing files or create AI tool files")
+  }
+
+  private func creationForm(_ template: FileTemplate) -> some View {
+    let path = template.destination(newName)
+    let valid = template.accepts(newName)
+    return VStack(alignment: .leading, spacing: 6) {
+      HStack {
+        Text(template.id == "shared-skill" ? "New shared skill" : "\(template.tool) · \(template.kind)").font(Panel.heading)
+        Spacer()
+        Button("Cancel") { creating = nil; library.error = nil }.buttonStyle(PanelButtonStyle())
+        Button("Create & open") {
+          let args = ["create", template.id] + (template.named ? [newName] : [])
+          library.load(args) { files in
+            creating = nil
+            query = ""
+            filter = .ai
+            if let file = files.first(where: { $0.path == path }) {
+              store.groupExpansion.reveal(scope, ids: [store.fileDisplay.grouping.key(file)])
+            }
+          }
+        }.buttonStyle(PanelButtonStyle(primary: true)).disabled(!valid)
+      }
+      if template.named {
+        TextField("Name, e.g. code-review", text: $newName)
+          .textFieldStyle(.roundedBorder).controlSize(.small)
+      }
+      if valid || newName.isEmpty {
+        Text(verbatim: (path as NSString).abbreviatingWithTildeInPath)
+          .monospaced().textSelection(.enabled).foregroundStyle(Color.detail)
+      } else {
+        Text("Use up to 64 lowercase letters, digits and single hyphens.").foregroundStyle(PortStyle.danger.ink)
+      }
+    }.disabled(controlsDisabled).font(Panel.detail).padding(10)
+      .frame(maxWidth: .infinity, alignment: .leading).background(Color.brand.opacity(0.055))
+  }
+
   private func options(_ groups: [FileSection]) -> some View {
     GroupedViewOptions(column: $store.fileDisplay.column, ascending: $store.fileDisplay.ascending,
       grouping: $store.fileDisplay.grouping, scope: scope,
@@ -113,7 +192,7 @@ struct FileList: View {
       guard store.groupExpansion[scope, group.id] else { return height }
       return height + CGFloat(group.items.count) * (Panel.row + 2) + CGFloat(max(0, group.items.count - 1))
     }
-    let available = (NSScreen.main?.visibleFrame.height ?? 740) - 220
+    let available = (NSScreen.main?.visibleFrame.height ?? 740) - 220 - (creating == nil ? 0 : 100)
     return min(headers + rows, max(160, min(500, available)))
   }
 
@@ -141,7 +220,7 @@ struct FileList: View {
           VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 6) {
               Text(verbatim: file.name).font(Panel.heading).truncationMode(.middle)
-              Text(file.available ? file.source : "Unavailable").font(Panel.control)
+              Text(file.available ? (file.kind ?? file.source) : "Unavailable").font(Panel.control)
                 .foregroundStyle(file.available ? (file.added ? PortStyle.unlimited.ink : Color.detail) : PortStyle.protected.ink)
                 .fixedSize()
             }
@@ -161,7 +240,7 @@ struct FileList: View {
         .accessibilityLabel("Actions for \(file.name)").help("File actions")
     }.lineLimit(1).padding(.leading, 10).padding(.trailing, 3)
       .modifier(RowPin(pinned: file.isPinned, name: file.name, enabled: !library.busy, inset: 6,
-        symbol: file.available ? (file.added ? "doc.badge.plus" : "doc.text") : "exclamationmark.triangle",
+        symbol: file.symbol,
         tint: file.available ? (file.added ? PortStyle.unlimited.ink : Color.brand) : PortStyle.protected.ink) {
           togglePin(file)
         })
