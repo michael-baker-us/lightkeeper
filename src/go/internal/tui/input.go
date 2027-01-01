@@ -34,17 +34,18 @@ func (m *state) submit() tea.Cmd {
 		return nil
 	}
 	r := m.draft
-	label := map[string]string{"lease": "Lease set", "at": "Curfew set", "release": "No limit · still running", "stop": "Graceful stop requested"}[r.Op]
+	label := map[string]string{"lease": "Lease set", "at": "Curfew set", "release": "No limit · still running"}[r.Op]
 	m.clear()
 	if m.sim != nil {
 		if e := m.sim.Apply(r); e != nil {
 			label = e.Message
-		} else if r.Op == "stop" {
-			label = "Stopped (demo)"
 		}
 		m.accept(m.sim.S, "DEMO")
 		m.feedback(label)
 		return nil
+	}
+	if r.Op == "stop" {
+		m.sendingStop = r.Target
 	}
 	write := m.write
 	m.busy = true
@@ -218,6 +219,9 @@ func (m *state) key(k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		if cur.ID == "" {
+			return nil
+		}
+		if m.stopping(cur.ID) {
 			return nil
 		}
 		if cur.Protected != nil {

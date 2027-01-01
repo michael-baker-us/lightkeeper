@@ -157,7 +157,10 @@ struct ScheduleEditor: View {
         }
       }
     }.font(Panel.detail).controlSize(.small)
-      .disabled(!store.usable || revision != t.revision)
+      .disabled(!store.usable || store.isStopping(t.id) || revision != t.revision)
+      .onChange(of: store.isStopping(t.id)) {
+        if store.isStopping(t.id) { asking = false }
+      }
       .onAppear { if editing { resolve() } }
       .onChange(of: mode) { resolve() }
       .onChange(of: clock) { resolve() }

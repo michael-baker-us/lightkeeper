@@ -27,8 +27,11 @@ type refresh struct {
 
 type done struct{ message string }
 type tick time.Time
+type sweepTick struct{}
 type state struct {
 	portView
+	sendingStop                               string
+	sweepFrame                                int
 	loadingPins                               bool
 	tab                                       dashboardTab
 	files                                     fileState
@@ -86,6 +89,23 @@ func Run(ctx context.Context, sim *demo.Demo, read Read, write Write, opts Optio
 }
 
 func timer() tea.Cmd { return tea.Tick(time.Second, func(t time.Time) tea.Msg { return tick(t) }) }
+
+// Use one short-lived animation timer for all stops. It never triggers a
+// service scan, advances demo time, or changes the normal dashboard clock.
+const sweepFrames = 16
+
+func (m *state) startSweep() tea.Cmd {
+	if m.sweepFrame != 0 || !m.hasStopActivity() {
+		return nil
+	}
+	m.sweepFrame = 1
+	return nextSweepFrame()
+}
+
+func nextSweepFrame() tea.Cmd {
+	return tea.Tick(80*time.Millisecond, func(time.Time) tea.Msg { return sweepTick{} })
+}
+
 func (m *state) scan() tea.Cmd {
 	if m.sim != nil || m.reading {
 		return nil
@@ -186,6 +206,21 @@ func (m *state) accept(s model.Snapshot, status string) {
 	}
 	old := m.sel()
 	m.status = status
+	if m.sendingStop != "" {
+		if _, listening := s.Find(m.sendingStop); !listening {
+			m.sendingStop = ""
+		}
+	}
+	// Older services can keep reporting a stop until the final exit check.
+	if len(s.Stopping) > 0 {
+		var active []model.StopProgress
+		for _, stop := range s.Stopping {
+			if _, listening := s.Find(stop.Target); listening {
+				active = append(active, stop)
+			}
+		}
+		s.Stopping = active
+	}
 	m.s = s
 	m.filter()
 	cur := m.sel()
@@ -208,6 +243,13 @@ func (m *state) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w = v.Width
 		m.h = v.Height
+	case sweepTick:
+		if !m.hasStopActivity() {
+			m.sweepFrame = 0
+			return m, nil
+		}
+		m.sweepFrame = m.sweepFrame%sweepFrames + 1
+		return m, nextSweepFrame()
 	case tick:
 		if m.sim != nil {
 			dt := time.Time(v).Sub(m.last).Round(time.Second)
@@ -227,6 +269,9 @@ func (m *state) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, timer()
 	case refresh:
 		m.reading = false
+		if !m.busy {
+			m.sendingStop = ""
+		}
 		// A mode switch during passive discovery still needs its own start
 		// attempt if that discovery found no service.
 		if m.enablingLive && !m.starting && v.state == "READ ONLY" {
@@ -264,6 +309,7 @@ func (m *state) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			w := project.Workspace{Projects: m.work.items, Hidden: m.work.hidden, HiddenFolders: m.work.hiddenFolders}
 			m.work.replace(w.WithListeners(m.list))
 		}
+		return m, m.startSweep()
 	case portPinsResult:
 		m.loadingPins = false
 		if v.err != nil {
@@ -316,6 +362,11 @@ func (m *state) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case actionResult:
 		m.feedback(string(v))
 	case done:
+		// Keep the immediate indicator until the next scan picks up the
+		// service's verification window. Failures need no further wait.
+		if v.message != "" {
+			m.sendingStop = ""
+		}
 		m.busy = false
 		m.feedback(v.message)
 		return m, m.scan()
@@ -326,6 +377,9 @@ func (m *state) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		cmd := m.key(v)
 		m.sample()
+		if animation := m.startSweep(); animation != nil {
+			return m, tea.Batch(cmd, animation)
+		}
 		return m, cmd
 	}
 	return m, nil

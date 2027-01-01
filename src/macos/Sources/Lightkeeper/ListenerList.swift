@@ -43,7 +43,13 @@ enum Column: String, CaseIterable {
 }
 
 extension Listener {
+  var applicationGroupID: String? {
+    guard target.protectedReason != nil, let id = target.applicationID, !id.isEmpty else { return nil }
+    return "app:" + id
+  }
+
   var groupID: String {
+    if let applicationGroupID { return applicationGroupID }
     if let root = target.projectRoot, !root.isEmpty { return "repo:" + root }
     return "process:" + target.id
   }
@@ -90,7 +96,7 @@ struct ListenerItem: Identifiable {
     listener = nil
     members = rows
     pinned = rows.contains(where: \.pinned)
-    if let root = first.target.projectRoot, !root.isEmpty {
+    if first.applicationGroupID == nil, let root = first.target.projectRoot, !root.isEmpty {
       let name = (root as NSString).lastPathComponent
       owner =
         name.caseInsensitiveCompare(first.target.owner) == .orderedSame ? first.target.owner : name
@@ -111,7 +117,20 @@ struct ListenerItem: Identifiable {
   }
 
   var memory: String { bytes.map { "\($0 >> 20) MiB" + (partial ? "+" : "") } ?? "—" }
-  var groupSymbol: String { members.first?.target.projectRoot?.isEmpty == false ? "folder" : "cpu" }
+  var groupSymbol: String {
+    if members.first?.applicationGroupID != nil { return "macwindow" }
+    return members.first?.target.projectRoot?.isEmpty == false ? "folder" : "cpu"
+  }
+
+  var groupSource: String? {
+    guard let first = members.first else { return nil }
+    if first.applicationGroupID != nil {
+      let pids = Set(members.map(\.target.pid)).sorted().map(String.init)
+      return (pids.count == 1 ? "PID " : "PIDs ") + pids.joined(separator: ", ")
+    }
+    let target = first.target
+    return target.projectRoot ?? "\(target.executable ?? "Process") · PID \(target.pid)"
+  }
   var portCount: String { "\(ports.count) port\(ports.count == 1 ? "" : "s")" }
   var summary: String {
     "\(portCount) · \(processes) process\(processes == 1 ? "" : "es")"

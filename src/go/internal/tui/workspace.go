@@ -416,6 +416,8 @@ func (m *state) workspaceLines() []string {
 		note = " " + work.err
 	} else if m.notice != "" && m.now.Before(m.until) {
 		note = " " + m.notice
+	} else if progress := m.stopProgress(); progress != "" {
+		note = " " + progress
 	}
 	toggle, action := "show hidden", "hide"
 	if work.showHidden {

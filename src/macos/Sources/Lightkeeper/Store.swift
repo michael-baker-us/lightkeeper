@@ -26,6 +26,7 @@ import SwiftUI
   @Published var connected = false
   @Published var message = ""
   @Published var writing = false
+  @Published private var sendingStopID: String?
   @Published var session = 0
   private var current: Socket?
   private var retry: Task<Void, Never>?
@@ -107,6 +108,23 @@ import SwiftUI
       }
     }
   }
+  // The request and its service acknowledgment share one indicator. Only
+  // listeners in this scan can keep it visible, even with an older service.
+  var activeStops: [StopProgress] {
+    guard connected, let snapshot else { return [] }
+    var stops = snapshot.stopping ?? []
+    if let id = sendingStopID, !stops.contains(where: { $0.target == id }),
+      let target = snapshot.targets.first(where: { $0.id == id })
+    {
+      stops.append(StopProgress(target: id, owner: target.owner, scope: target.scope))
+    }
+    return stops.filter { stop in snapshot.targets.contains { $0.id == stop.target } }
+  }
+
+  func isStopping(_ id: String) -> Bool {
+    activeStops.contains { $0.target == id }
+  }
+
   func apply(_ request: Request) {
     guard usable, snapshot?.source == "live",
       let t = snapshot?.targets.first(where: { $0.id == request.target }),
@@ -115,7 +133,12 @@ import SwiftUI
       message = "Review the current listener before applying."
       return
     }
+    guard !isStopping(t.id) else { return }
     writing = true
+    if request.op == "stop" {
+      message = ""
+      sendingStopID = t.id
+    }
     DispatchQueue.global(qos: .userInitiated).async {
       let channel = Socket()
       let result = Result {
@@ -123,10 +146,11 @@ import SwiftUI
         return try channel.read(Receipt.self, id: request.id)
       }
       DispatchQueue.main.async { [weak self] in
+        self?.sendingStopID = nil
         self?.writing = false
         switch result {
         case .success:
-          self?.message = request.op == "stop" ? "Graceful stop requested" : "Schedule updated"
+          self?.message = request.op == "stop" ? "" : "Schedule updated"
         case .failure(let e):
           self?.message = e.localizedDescription
           self?.connect()

@@ -60,6 +60,7 @@ struct Target: Decodable, Identifiable {
   let startedAt: Date?
   let rssBytes: UInt64?
   let protectedReason: String?
+  var applicationID: String?
   let endpoints: [Endpoint]
   let web: Bool?
   let schedule: Schedule
@@ -105,6 +106,10 @@ struct Listener: Identifiable {
       ].joined(separator: " ").localizedCaseInsensitiveContains(query)
   }
 }
+struct StopProgress: Decodable {
+  let target, owner, scope: String
+}
+
 struct Snapshot: Decodable {
   let schema: Int
   let source: String
@@ -113,6 +118,7 @@ struct Snapshot: Decodable {
   let partial: Bool
   var targets: [Target]
   let notice: String?
+  var stopping: [StopProgress]?
   var rows: [Listener] {
     targets.flatMap { t in t.ports.map { Listener(target: t, port: $0) } }.sorted {
       ($0.port, $0.id) < ($1.port, $1.id)

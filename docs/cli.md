@@ -115,13 +115,13 @@ Projects start grouped by parent folder. Press **g** to cycle through the other 
 | s / S | Sort by port, memory, stops, owner or process and reverse direction |
 | m | Switch between read-only and live controls outside the demo |
 | p | Toggle full process names |
-| g | Toggle grouping by Git worktree |
+| g | Toggle grouping by project |
 | h | Hide or show protected ports |
 | → / ← | Expand or collapse a group |
 | Return | Toggle a group, expand details or confirm an edit |
 | o / y / f | Open in browser, copy URL or address, reveal in Finder |
 | l / c / r | Lease, Curfew or release to No limit |
-| x | Review a graceful stop. Only y confirms |
+| x | Review a graceful stop. Only y confirms. A looping bar clears when the listener disappears or the five-second check finishes |
 | Space | Freeze only the memory chart |
 | ? / Esc / q | Help, cancel or back, quit |
 
@@ -164,6 +164,6 @@ The terminal dashboard groups ports by project by default. Press **g** for a fla
 
 The first command simulates ten Snowshift ports across three processes. Groups start expanded. Press **↓** to select a Snowshift listener and **←** to collapse the group. Press **Return** on the heading to reopen it. The second command opens your live dashboard. The third prints a grouped list. Plain `ls` and redirected output stay flat unless you pass `--group`. The `ls --json` command keeps its per-process format.
 
-Ports in the same Git worktree share a row. Outside Git, only ports on the same process are grouped. Search filters listeners before grouping. A single match stays directly selectable. Each group shows the distinct ports, memory counted once per process and the earliest scheduled stop. A trailing `+` on memory means some measurements are unavailable.
+Protected helpers from the same Mac app share one group, even when they run in different directories. Other ports group by Git worktree or, outside Git, by process. Search filters listeners before grouping. A single match stays directly selectable. Group headers show port and process counts. Expand a group to see each port’s status. Group memory counts each process once. A trailing `+` on memory means some measurements are unavailable.
 
 Group headers are read-only. Select a port to schedule or stop its process. The action affects every port on that process, including any hidden by a filter.

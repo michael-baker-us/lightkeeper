@@ -13,6 +13,17 @@ func New() *Demo { return &Demo{Snapshot()} }
 func (d *Demo) Advance(dt time.Duration) {
 	d.S.At = d.S.At.Add(dt)
 	d.S.Sequence++
+	var pending []model.StopProgress
+	for _, stop := range d.S.Stopping {
+		// Simulate a graceful exit on the first normal two-second scan.
+		if _, present := d.S.Find(stop.Target); present && d.S.At.Sub(stop.StartedAt) < 2*time.Second {
+			pending = append(pending, stop)
+			continue
+		}
+		d.S.Targets = slices.DeleteFunc(d.S.Targets, func(t model.Target) bool { return t.ID == stop.Target })
+		d.S.Notice = stop.Owner + " stopped (demo)"
+	}
+	d.S.Stopping = pending
 	d.S.Targets = slices.DeleteFunc(d.S.Targets, func(t model.Target) bool {
 		if end := t.Schedule.Deadline; end != nil && !end.After(d.S.At) {
 			d.S.Notice = t.Owner + " stopped on schedule (demo)"
@@ -37,12 +48,12 @@ func (d *Demo) Apply(r model.Request) *model.Fault {
 			return e
 		}
 		if r.Op == "stop" {
-			d.S.Targets = slices.Delete(d.S.Targets, i, i+1)
-		} else {
-			t.Schedule = plan
-			t.Revision++
-			d.S.Targets[i] = t
+			d.S.Notice = ""
+			d.S.Stopping = append([]model.StopProgress{t.StopProgress(d.S.At)}, d.S.Stopping...)
 		}
+		t.Schedule = plan
+		t.Revision++
+		d.S.Targets[i] = t
 		return nil
 	}
 	return model.Err("not_found", "Listener gone")

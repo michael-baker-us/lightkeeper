@@ -6,10 +6,12 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/binary"
-	"lightkeeper/internal/model"
 	"maps"
 	"slices"
+	"strings"
 	"time"
+
+	"lightkeeper/internal/model"
 )
 
 type Record struct {
@@ -37,8 +39,8 @@ type Engine struct {
 	pending     map[string]observation
 }
 type observation struct {
-	target model.Target
-	at     time.Time
+	target   model.Target
+	progress model.StopProgress
 }
 
 func New(store Store, records Records) *Engine {
@@ -85,6 +87,23 @@ func (e *Engine) publish(s model.Snapshot) {
 	if !e.noticeUntil.IsZero() && !e.Now().Before(e.noticeUntil) {
 		e.setStatus("")
 	}
+	// Publish a fresh list so a concurrent subscriber keeps its original view.
+	s.Stopping = nil
+	for id, p := range e.pending {
+		// A process can keep shutting down after its last listener closes.
+		// Only advertise progress for ports still present in this scan.
+		if target, listening := s.Find(id); listening {
+			progress := p.progress
+			progress.Scope = target.Scope()
+			s.Stopping = append(s.Stopping, progress)
+		}
+	}
+	slices.SortFunc(s.Stopping, func(a, b model.StopProgress) int {
+		if order := b.StartedAt.Compare(a.StartedAt); order != 0 {
+			return order
+		}
+		return strings.Compare(a.Target, b.Target)
+	})
 	s.Notice = e.notice
 	e.Snapshot = s
 }
@@ -153,19 +172,25 @@ func (e *Engine) Refresh(ctx context.Context) *model.Fault {
 		}
 	}
 	for id, p := range e.pending {
-		if e.Now().Before(p.at) {
-			continue
-		}
 		_, listening := s.Find(id)
+		beforeDeadline := e.Now().Before(p.progress.CheckAt)
 		switch {
+		case listening && beforeDeadline:
+			continue
 		case listening:
 			e.feedback(p.target.Owner + " still running and listening after 5s")
 		case e.Alive == nil:
 			e.feedback(p.target.Owner + " no longer listening")
-		case e.Alive(p.target):
-			e.feedback(p.target.Owner + " still running · listener closed")
-		default:
+		case !e.Alive(p.target):
 			e.feedback(p.target.Owner + " exited · listener closed")
+		case beforeDeadline:
+			// Report closure once and allow the process to finish gracefully.
+			if _, wasListening := e.Snapshot.Find(id); wasListening {
+				e.feedback(p.target.Owner + " · listener closed")
+			}
+			continue
+		default:
+			e.feedback(p.target.Owner + " still running · listener closed")
 		}
 		delete(e.pending, id)
 	}
@@ -244,8 +269,8 @@ func (e *Engine) deliver(ctx context.Context, t model.Target, r Record) *model.F
 		failure = model.Err("stop_failed", "Graceful stop failed")
 		e.feedback(t.Owner + " stop failed")
 	} else {
-		e.feedback(t.Owner + " · sent SIGTERM, checking exit")
-		e.pending[t.ID] = observation{t, e.Now().Add(5 * time.Second)}
+		e.setStatus("")
+		e.pending[t.ID] = observation{t, t.StopProgress(e.Now())}
 	}
 	next = maps.Clone(next)
 	delete(next, t.ID)
@@ -288,7 +313,7 @@ func (e *Engine) Delay(maximum time.Duration) time.Duration {
 		}
 	}
 	for _, p := range e.pending {
-		d = min(d, p.at.Sub(now))
+		d = min(d, p.progress.CheckAt.Sub(now))
 	}
 	if e.Snapshot.Partial || e.notice == "Schedule storage failed · check permissions and disk space" {
 		return max(d, 2*time.Second)

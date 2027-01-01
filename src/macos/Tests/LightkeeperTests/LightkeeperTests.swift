@@ -19,6 +19,84 @@ final class LightkeeperTests: XCTestCase {
       partial: false, targets: s.targets + [worker], notice: nil)
   }
 
+  private func protectedAppSnapshot() throws -> Snapshot {
+    var s = try Snapshot.example()
+    s.targets = []
+    for index in 0..<6 {
+      let ports = index < 3 ? [4100 + index, 4200 + index] : [4100 + index]
+      let endpoints = ports.map { Endpoint(address: "127.0.0.1", port: $0) }
+      s.targets.append(Target(
+        id: "helper-\(index)", revision: 1, pid: 10000 + index, owner: "Visual Studio Code",
+        executable: index == 5 ? "Code Helper" : "Code Helper (Plugin)", command: nil,
+        cwd: "/", projectRoot: index == 0 ? "/dev/site" : nil, branch: nil,
+        startedAt: nil, rssBytes: 32 << 20, protectedReason: "shared", applicationID: "editor",
+        endpoints: endpoints, web: nil, schedule: Schedule(mode: .none)))
+    }
+    return s
+  }
+
+  func testProtectedAppGrouping() throws {
+    var s = try protectedAppSnapshot()
+    let options = DisplayOptions()
+    let collapsed = options.items(s.rows) { _ in false }
+    XCTAssertEqual(collapsed.count, 1)
+    let group = try XCTUnwrap(collapsed.first)
+    XCTAssertNil(group.listener)
+    XCTAssertEqual(group.id, "app:editor")
+    XCTAssertEqual(group.owner, "Visual Studio Code")
+    XCTAssertEqual(group.summary, "9 ports · 6 processes")
+    XCTAssertEqual(group.memory, "192 MiB")
+    XCTAssertEqual(group.protected, 6)
+    XCTAssertEqual(group.groupSource, "PIDs 10000, 10001, 10002, 10003, 10004, 10005")
+    let expanded = options.items(s.rows) { _ in true }
+    XCTAssertEqual(expanded.compactMap(\.listener).map(\.id), s.rows.map(\.id))
+    XCTAssertTrue(expanded.dropFirst().allSatisfy { $0.parent == group.id && $0.protected == 1 })
+    let match = Filter.protected.matching(s.rows, query: "4105")
+    XCTAssertEqual(options.items(match) { _ in false }.first?.listener?.port, 4105)
+    s.targets[0].applicationID = "another-installation"
+    XCTAssertEqual(options.items(s.rows) { _ in false }.count, 2)
+    s.targets[0].applicationID = nil
+    XCTAssertEqual(s.rows[0].groupID, "repo:/dev/site")
+  }
+
+  func testStopSweepGrowsAndShrinksAcrossTheTrack() {
+    let track = CGRect(x: 0, y: 0, width: 300, height: 4)
+    func segment(_ phase: Double) -> CGRect {
+      StopSweep(phase: phase).path(in: track).boundingRect
+    }
+    let start = segment(0.2), middle = segment(0.5), end = segment(0.8)
+    XCTAssertEqual(start.minX, track.minX, accuracy: 0.01)
+    XCTAssertEqual(end.maxX, track.maxX, accuracy: 0.01)
+    XCTAssertLessThan(start.width, middle.width)
+    XCTAssertLessThan(end.width, middle.width)
+    XCTAssertLessThan(middle.width, track.width)
+    XCTAssertEqual(segment(1.2).width, start.width, accuracy: 0.01)
+  }
+
+  @MainActor func testStopProgressEndsWithItsListener() throws {
+    var s = try Snapshot.example()
+    let target = s.rows[1].target
+    let data = Data("""
+      {"target":"\(target.id)","owner":"Snowshift","scope":":5173",
+       "startedAt":"2026-12-31T23:00:00.000Z","checkAt":"2026-12-31T23:00:05.000Z"}
+      """.utf8)
+    let stop = try Snapshot.decoder().decode(StopProgress.self, from: data)
+    let store = Store(preview: s)
+    XCTAssertFalse(store.isStopping(target.id))
+    s.stopping = [stop]
+    store.snapshot = s
+    XCTAssertTrue(store.isStopping(target.id))
+    XCTAssertEqual(store.activeStops.count, 1)
+    XCTAssertFalse(store.isStopping("replacement"))
+    store.connected = false
+    XCTAssertFalse(store.isStopping(target.id))
+    store.connected = true
+    s.targets.removeAll { $0.id == target.id }
+    store.snapshot = s
+    XCTAssertFalse(store.isStopping(target.id))
+    XCTAssertTrue(store.activeStops.isEmpty)
+  }
+
   private func exampleProjects(_ s: Snapshot) -> [Project] {
     s.targets.compactMap { target in
       guard let path = target.projectRoot, let branch = target.branch else { return nil }
@@ -846,7 +924,6 @@ final class LightkeeperTests: XCTestCase {
       XCTAssertEqual(menu.height, Panel.target, accuracy: 1)
       XCTAssertEqual(desktop.height, Panel.target, accuracy: 1)
     }
-    XCTAssertEqual(size(Status(group: group)), size(Status(t: group.members[0].target)))
   }
 
   @MainActor func testFinalProjectRowExpandsCompactList() throws {
@@ -981,6 +1058,13 @@ final class LightkeeperTests: XCTestCase {
       try render(Desktop(selected: s.rows[1].id), "desktop", 940, 530)
       try render(Desktop(selected: s.rows.last?.id), "desktop-small", 810, 420)
       try render(MenuPanel(section: .ports, expanded: s.rows[2].id), "menu-curfew", 394)
+      let stopping = try XCTUnwrap(s.rows.first { $0.target.protectedReason == nil && $0.target.schedule.mode == .none })
+      store.snapshot?.stopping = [
+        StopProgress(target: stopping.target.id, owner: stopping.target.owner, scope: stopping.target.scope)
+      ]
+      try render(MenuPanel(section: .ports, expanded: stopping.id), "menu-stopping", 394)
+      try render(Desktop(selected: stopping.id), "desktop-stopping", 940, 530)
+      store.snapshot = s
       try render(MenuPanel(section: .ports), "menu-ports", 394)
       try render(MenuPanel(section: .ports, showingView: true), "menu-options", 394)
       try render(ScheduleEditor(s.rows[1].target, now: store.now, editing: true).padding(), "lease-editor", 320)
@@ -990,6 +1074,10 @@ final class LightkeeperTests: XCTestCase {
       store.portPins = [PortPin(s.rows[1])]
       try render(MenuPanel(section: .ports, navigation: .init(portFilter: .pinned)), "menu-pinned", 394)
       try render(MenuPanel(section: .ports), "menu-revealed", 394)
+      store.snapshot = try protectedAppSnapshot()
+      try render(MenuPanel(section: .ports), "menu-app-group", 394)
+      try render(Desktop(selected: "app:editor"), "desktop-app-group", 940, 530)
+      store.snapshot = s
       try render(Desktop(), "desktop-pinned", 490, 500)
       store.portPins = []
       try render(Desktop(selected: s.rows[3].id), "desktop-protected", 940, 530)
@@ -1016,8 +1104,11 @@ final class LightkeeperTests: XCTestCase {
       store.portPins = [PortPin(s.rows[1])]
       try render(MenuPanel(section: .ports, showingView: true), "menu-groups", 394)
       try render(Desktop(showingView: true), "desktop-groups-narrow", 490, 420)
-      store.portPins = []
       store.groupExpansion.setAll(expanded: true)
+      store.display.fullProcess = false
+      try render(Desktop(selected: key, showingView: true), "desktop-groups", 1000, 500)
+      store.display.fullProcess = true
+      store.portPins = []
       try render(MenuPanel(section: .ports), "menu-group-memory", 394)
       try render(MenuPanel(section: .ports, navigation: .init(portQuery: "worker", portFilter: .none)), "menu-search", 394)
       try render(Desktop(selected: key), "desktop-sort", 810, 420)

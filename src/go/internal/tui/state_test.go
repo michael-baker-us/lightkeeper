@@ -93,7 +93,12 @@ func TestKey(t *testing.T) {
 		t.Fatal()
 	}
 	press("xy")
-	if len(m.rows) != 5 {
+	if len(m.rows) != 6 || !m.stopping(m.sel().ID) {
+		t.Fatal("missing stop in progress")
+	}
+	m.sim.Advance(2 * time.Second)
+	m.accept(m.sim.S, "DEMO")
+	if len(m.rows) != 5 || m.stopProgress() != "" {
 		t.Fatal()
 	}
 }

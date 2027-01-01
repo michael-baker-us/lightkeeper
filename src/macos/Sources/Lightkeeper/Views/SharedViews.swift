@@ -3,21 +3,9 @@ import SwiftUI
 struct Status: View {
   @EnvironmentObject var store: Store
   @Environment(\.colorSchemeContrast) private var contrast
-  private let schedule: Schedule
-  private let protected: Bool
-  private let group: Bool
-
-  init(t: Target) {
-    schedule = t.schedule
-    protected = t.protectedReason != nil
-    group = false
-  }
-
-  init(group item: ListenerItem) {
-    schedule = item.next ?? Schedule(mode: .none)
-    protected = item.protected == item.processes
-    group = true
-  }
+  let t: Target
+  private var schedule: Schedule { t.schedule }
+  private var protected: Bool { t.protectedReason != nil }
 
   var body: some View {
     if schedule.deadline != nil && !protected {
@@ -30,19 +18,17 @@ struct Status: View {
   private var badge: some View {
     let now = store.now
     let urgent = schedule.isDueSoon(now)
-    let style: PortStyle = protected ? .protected : urgent ? .danger : schedule.mode.style
-    let caption = protected ? "Protected" : schedule.caption(now)
-    let next = group && !protected && schedule.deadline != nil
-    let short = caption.replacingOccurrences(of: " left", with: "")
-    let label = next ? "Next " + short : caption
-    let description = protected || schedule.mode == .none ? label : schedule.mode.label + ", " + label
+    let stopping = store.isStopping(t.id)
+    let style: PortStyle = stopping ? .curfew : protected ? .protected : urgent ? .danger : schedule.mode.style
+    let label = stopping ? "Stopping…" : protected ? "Protected" : schedule.caption(now)
+    let description = stopping || protected || schedule.mode == .none ? label : schedule.mode.label + ", " + label
     let shape = RoundedRectangle(cornerRadius: 5)
     return HStack(spacing: 4) {
-      Image(systemName: protected ? "shield.fill" : schedule.mode.symbol)
+      Image(systemName: stopping ? "hourglass" : protected ? "shield.fill" : schedule.mode.symbol)
         .font(.system(size: 10, weight: .medium))
       ViewThatFits(in: .horizontal) {
         Text(label)
-        Text(short)
+        Text(label.replacingOccurrences(of: " left", with: ""))
       }
     }
     .font(Panel.control).monospacedDigit().lineLimit(1)
@@ -58,6 +44,60 @@ struct Status: View {
   }
 }
 
+// The leading edge moves first, then the trailing edge catches up. Neither
+// edge represents elapsed time or a fraction of the work completed.
+struct StopSweep: Shape {
+  var phase: Double
+  var animatableData: Double {
+    get { phase }
+    set { phase = newValue }
+  }
+
+  func path(in rect: CGRect) -> Path {
+    let position = phase - floor(phase)
+    func edge(_ start: Double) -> CGFloat {
+      let t = min(1, max(0, (position - start) / 0.66))
+      return rect.minX + rect.width * t * t * (3 - 2 * t)
+    }
+    let left = edge(0.34)
+    return Capsule().path(in: CGRect(x: left, y: rect.minY, width: edge(0) - left, height: rect.height))
+  }
+}
+
+private struct StopFeedback: View {
+  let stops: [StopProgress]
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    if !stops.isEmpty {
+      let scope = stops.map { "\($0.owner) \($0.scope)" }.joined(separator: ", ")
+      let title = stops.count == 1 ? "Stopping \(scope)" : "Stopping \(stops.count) processes"
+      VStack(alignment: .leading, spacing: 4) {
+        Text(title).font(Panel.control).lineLimit(1).truncationMode(.middle)
+        Capsule().fill(Color.brand.opacity(0.14))
+          .overlay {
+            if reduceMotion {
+              KeyframeAnimator(initialValue: 0.25) { opacity in
+                Capsule().fill(Color.brand.opacity(opacity))
+              } keyframes: { _ in
+                CubicKeyframe(0.65, duration: 0.85)
+                CubicKeyframe(0.25, duration: 0.85)
+              }
+            } else {
+              KeyframeAnimator(initialValue: 0.16) { phase in
+                StopSweep(phase: phase).fill(Color.brand)
+              } keyframes: { _ in
+                LinearKeyframe(1.16, duration: 1.3)
+              }
+            }
+          }
+          .frame(height: 4).accessibilityHidden(true)
+      }
+      .foregroundStyle(Color.brand).padding(.top, 4).help(scope)
+    }
+  }
+}
+
 struct Health<Actions: View>: View {
   @EnvironmentObject var store: Store
   @ViewBuilder var actions: Actions
@@ -70,6 +110,7 @@ struct Health<Actions: View>: View {
       : store.snapshot?.source == "demo" ? "Demo" : "Local Mac"
     let notice = store.message.isEmpty ? store.snapshot?.notice ?? "" : store.message
     VStack(alignment: .leading, spacing: 2) {
+      if healthy { StopFeedback(stops: store.activeStops) }
       if !notice.isEmpty {
         Text(notice).font(Panel.detail).fixedSize(horizontal: false, vertical: true).padding(.top, 3)
       }

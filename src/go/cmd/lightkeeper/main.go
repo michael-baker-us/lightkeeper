@@ -237,6 +237,9 @@ func run(args []string) int {
 	if s.Partial {
 		fmt.Fprintln(os.Stderr, "Some processes are hidden")
 	}
+	for _, stop := range s.Stopping {
+		fmt.Fprintln(os.Stderr, "Stopping", stop.Owner, stop.Scope, "· checking exit")
+	}
 	if s.Notice != "" {
 		fmt.Fprintln(os.Stderr, s.Notice)
 	}

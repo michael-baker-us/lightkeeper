@@ -349,6 +349,8 @@ func (m *state) fileLines() []string {
 		note = " " + f.err
 	} else if m.notice != "" && m.now.Before(m.until) {
 		note = " " + m.notice
+	} else if progress := m.stopProgress(); progress != "" {
+		note = " " + progress
 	}
 	return m.listFooter(lines, note, actions, " r refresh  Tab ports  ? help  q quit")
 }

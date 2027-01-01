@@ -119,11 +119,16 @@ func TestStopNoticeExpiresAfterRename(t *testing.T) {
 	if _, fault := e.Apply(ctx, request(e, "stop", 0)); fault != nil {
 		t.Fatal(fault)
 	}
+	sent := e.Snapshot
+	want := f.snap.Targets[1].StopProgress(f.now)
+	if len(sent.Stopping) != 1 || sent.Stopping[0] != want || !want.CheckAt.Equal(f.now.Add(5*time.Second)) {
+		t.Fatalf("missing or wrong progress: %+v", sent.Stopping)
+	}
 	// A new listener on the same port must not keep the old outcome visible.
 	replacement := &f.snap.Targets[1]
 	replacement.ID, replacement.Owner = "replacement", "pixel-lab"
 	replacement.Fingerprint = "new-identity"
-	f.now = f.now.Add(5 * time.Second)
+	f.now = f.now.Add(2 * time.Second)
 	check := func(want string) {
 		t.Helper()
 		if fault := e.Reconcile(ctx); fault != nil {
@@ -135,6 +140,9 @@ func TestStopNoticeExpiresAfterRename(t *testing.T) {
 	}
 	const outcome = "pocket-lab exited · listener closed"
 	check(outcome)
+	if len(e.Snapshot.Stopping) != 0 || len(sent.Stopping) != 1 || sent.Stopping[0] != want {
+		t.Fatal("progress did not clear cleanly")
+	}
 	if delay := e.Delay(20 * time.Second); delay != 6*time.Second {
 		t.Fatalf("next refresh in %v, want notice expiry in 6s", delay)
 	}
@@ -144,6 +152,35 @@ func TestStopNoticeExpiresAfterRename(t *testing.T) {
 	check("")
 	if len(f.signals) != 1 || e.Snapshot.Targets[1].Owner != "pixel-lab" {
 		t.Fatal(f.signals, e.Snapshot.Targets[1].Owner)
+	}
+}
+
+func TestStopHidesProgressAsSoonAsListenerCloses(t *testing.T) {
+	for _, exits := range []bool{true, false} {
+		ctx := context.Background()
+		f, e := setup(t)
+		alive := true
+		e.Alive = func(model.Target) bool { return alive }
+		q := request(e, "stop", 0)
+		if _, fault := e.Apply(ctx, q); fault != nil {
+			t.Fatal(fault)
+		}
+		f.snap.Targets = slices.Delete(f.snap.Targets, 1, 2)
+		f.now = f.now.Add(2 * time.Second)
+		if fault := e.Reconcile(ctx); fault != nil || len(e.Snapshot.Stopping) != 0 ||
+			e.Snapshot.Notice != "Snowshift · listener closed" || e.Delay(time.Minute) != 3*time.Second {
+			t.Fatalf("closure: %v, %+v, %q", fault, e.Snapshot.Stopping, e.Snapshot.Notice)
+		}
+		alive = !exits
+		f.now = f.now.Add(3 * time.Second)
+		want := "Snowshift still running · listener closed"
+		if exits {
+			want = "Snowshift exited · listener closed"
+		}
+		if fault := e.Reconcile(ctx); fault != nil || e.Snapshot.Notice != want ||
+			len(e.pending) != 0 || len(f.signals) != 1 {
+			t.Fatalf("final check: %v, %q, %v", fault, e.Snapshot.Notice, f.signals)
+		}
 	}
 }
 
@@ -252,6 +289,15 @@ func TestDisk(t *testing.T) {
 		t.Fatal()
 	}
 }
+func TestFailedStopNeverShowsProgress(t *testing.T) {
+	_, e := setup(t)
+	e.Signal = func(model.Target) error { return errors.New("denied") }
+	_, fault := e.Apply(context.Background(), request(e, "stop", 0))
+	if fault == nil || fault.Code != "stop_failed" || len(e.Snapshot.Stopping) != 0 {
+		t.Fatal(fault, e.Snapshot.Stopping)
+	}
+}
+
 func TestRevalidationAtSignal(t *testing.T) {
 	f, e := setup(t)
 	reads := 0

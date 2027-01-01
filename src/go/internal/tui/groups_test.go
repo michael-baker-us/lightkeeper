@@ -28,7 +28,7 @@ func TestGrouping(t *testing.T) {
 	}
 	r := rows[1]
 	g := r.Group
-	if g == nil || r.ID != "" || g.Processes != 3 || g.Timed != 1 || len(g.Ports) != 10 || g.PortList() != "4100-4108, 5173" || r.Memory() != "582 MiB" || r.stopLabel(s.At) != "Next 18m" {
+	if g == nil || r.ID != "" || g.Processes != 3 || g.Timed != 1 || len(g.Ports) != 10 || g.PortList() != "4100-4108, 5173" || r.Memory() != "582 MiB" || r.Schedule.Deadline == nil || r.Schedule.Deadline.Sub(s.At) != 18*time.Minute {
 		t.Fatal(r, g)
 	}
 	for _, order := range []int{1, 2} {
@@ -217,10 +217,13 @@ func TestGroupLayout(t *testing.T) {
 		for _, open := range []bool{false, true} {
 			m.fold(open)
 			view := m.render()
-			if m.w >= 60 && (!strings.Contains(view, "10 ports") || !strings.Contains(view, "Snowshift") || !strings.Contains(view, "Next 18m")) {
+			if m.w >= 60 && (!strings.Contains(view, "10 ports") || !strings.Contains(view, "Snowshift") || strings.Contains(view, "Next 18m")) {
 				t.Fatal(view)
 			}
 			for _, line := range strings.Split(view, "\n") {
+				if strings.Contains(line, "10 ports") && strings.ContainsAny(line, "━┄●◇∞") {
+					t.Fatal("group header contains a status track", line)
+				}
 				if width(line) > m.w {
 					t.Fatal(line)
 				}
@@ -229,5 +232,53 @@ func TestGroupLayout(t *testing.T) {
 				t.Log("\n" + view)
 			}
 		}
+	}
+}
+
+func TestProtectedAppGroup(t *testing.T) {
+	s := demo.Stack().S
+	a, b := s.Targets[6], s.Targets[7]
+	a.Protected, b.Protected = model.Ptr("shared"), model.Ptr("shared")
+	a.Root = nil
+	a.ApplicationID, b.ApplicationID = "editor", "editor"
+	a.Owner, b.Owner = "Visual Studio Code", "Visual Studio Code"
+	s.Targets = []model.Target{a, b}
+	rows := GroupedRows(s)
+	if len(rows) != 1 || rows[0].Group == nil {
+		t.Fatal(rows)
+	}
+	r := rows[0]
+	g := r.Group
+	if r.key() != "app:editor" || r.Owner != a.Owner || r.Root != nil || r.ID != "" ||
+		g.Processes != 2 || g.Protected != 2 || len(g.Ports) != 9 || r.Memory() != "240 MiB" {
+		t.Fatal(r, g)
+	}
+	m := fixture()
+	m.grouped = true
+	m.accept(s, "DEMO")
+	m.fold(true)
+	if len(m.rows) != 10 || !strings.Contains(strings.Join(m.groupPanel(r, 6), " "), "PIDs") {
+		t.Fatal(m.render())
+	}
+	for _, child := range m.rows[1:] {
+		if !child.child || child.Protected == nil || child.groupKey() != r.key() || child.ID == "" {
+			t.Fatal(child)
+		}
+	}
+	m.w = 80
+	table := strings.Join(m.table(10, m.columns()), "\n")
+	if strings.Count(table, "Protected") != len(g.Members) || strings.Count(table, a.Owner) != 1 || !strings.Contains(table, "PID 8442") || !strings.Contains(table, "PID 8443") {
+		t.Fatal(table)
+	}
+	if match := (portView{}).groups(s, ":4101"); len(match) != 1 || match[0].ID != a.ID {
+		t.Fatal(match)
+	}
+	s.Targets[1].ApplicationID = "other"
+	if len(GroupedRows(s)) != 2 {
+		t.Fatal("same-named applications merged")
+	}
+	s.Targets[1].ApplicationID, s.Targets[1].Protected = "editor", nil
+	if len(GroupedRows(s)) != 2 {
+		t.Fatal("unprotected server merged with application")
 	}
 }

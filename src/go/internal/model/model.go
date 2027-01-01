@@ -26,33 +26,50 @@ type Schedule struct {
 	Deadline *time.Time `json:"deadline"`
 }
 type Target struct {
-	ID         string     `json:"id"`
-	Revision   int64      `json:"revision"`
-	Owner      string     `json:"owner"`
-	PID        int        `json:"pid"`
-	Executable string     `json:"executable"`
-	Started    *time.Time `json:"startedAt"`
-	RSS        *uint64    `json:"rssBytes"`
-	Root       *string    `json:"projectRoot"`
-	Branch     *string    `json:"branch"`
-	Endpoints  []Endpoint `json:"endpoints"`
-	Protected  *string    `json:"protectedReason"`
-	Schedule   Schedule   `json:"schedule"`
-	Command    string     `json:"command,omitempty"`
-	CWD        *string    `json:"cwd,omitempty"`
-	Web        bool       `json:"web,omitempty"`
+	ID            string     `json:"id"`
+	Revision      int64      `json:"revision"`
+	Owner         string     `json:"owner"`
+	ApplicationID string     `json:"applicationID,omitempty"`
+	PID           int        `json:"pid"`
+	Executable    string     `json:"executable"`
+	Started       *time.Time `json:"startedAt"`
+	RSS           *uint64    `json:"rssBytes"`
+	Root          *string    `json:"projectRoot"`
+	Branch        *string    `json:"branch"`
+	Endpoints     []Endpoint `json:"endpoints"`
+	Protected     *string    `json:"protectedReason"`
+	Schedule      Schedule   `json:"schedule"`
+	Command       string     `json:"command,omitempty"`
+	CWD           *string    `json:"cwd,omitempty"`
+	Web           bool       `json:"web,omitempty"`
 	// Fingerprint is never exported across the socket.
 	Fingerprint string `json:"-"`
 }
+
+// StopProgress is published only while the target is listening. CheckAt is
+// the final verification deadline. A scan can confirm closure sooner.
+type StopProgress struct {
+	Target    string    `json:"target"`
+	Owner     string    `json:"owner"`
+	Scope     string    `json:"scope"`
+	StartedAt time.Time `json:"startedAt"`
+	CheckAt   time.Time `json:"checkAt"`
+}
+
+func (t Target) StopProgress(now time.Time) StopProgress {
+	return StopProgress{Target: t.ID, Owner: t.Owner, Scope: t.Scope(), StartedAt: now, CheckAt: now.Add(5 * time.Second)}
+}
+
 type Snapshot struct {
-	Schema   int       `json:"schema"`
-	Source   string    `json:"source"`
-	Sequence uint64    `json:"sequence"`
-	At       time.Time `json:"capturedAt"`
-	Zone     string    `json:"zone"`
-	Partial  bool      `json:"partial"`
-	Targets  []Target  `json:"targets"`
-	Notice   string    `json:"notice,omitempty"`
+	Schema   int            `json:"schema"`
+	Source   string         `json:"source"`
+	Sequence uint64         `json:"sequence"`
+	At       time.Time      `json:"capturedAt"`
+	Zone     string         `json:"zone"`
+	Partial  bool           `json:"partial"`
+	Targets  []Target       `json:"targets"`
+	Notice   string         `json:"notice,omitempty"`
+	Stopping []StopProgress `json:"stopping,omitempty"`
 }
 type Request struct {
 	Visible  *bool      `json:"visible,omitempty"`

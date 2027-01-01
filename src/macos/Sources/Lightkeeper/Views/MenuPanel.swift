@@ -153,6 +153,7 @@ struct MenuPanel: View {
   private func listenerRow(_ row: Listener, child: Bool) -> some View {
     let t = row.target
     let open = expanded == row.id
+    let appChild = child && row.applicationGroupID != nil
     let full = store.display.fullProcess
     return VStack(spacing: 0) {
       Button {
@@ -163,7 +164,7 @@ struct MenuPanel: View {
           Text(":" + String(row.port)).font(Panel.port)
             .foregroundStyle(t.portStyle.ink).frame(width: 49, alignment: .leading)
           VStack(alignment: .leading, spacing: 1) {
-            ListenerName(row: row)
+            ListenerName(row: row, showPID: appChild)
             if full {
               ProcessName(target: t, full: true).foregroundStyle(Color.detail).font(Panel.caption)
               if let branch = t.branch {
@@ -172,7 +173,7 @@ struct MenuPanel: View {
               }
             } else {
               HStack(spacing: 4) {
-                if t.executable == t.owner {
+                if !appChild && t.executable == t.owner {
                   Text(verbatim: "PID \(t.pid)")
                 } else {
                   ProcessName(target: t, full: false)

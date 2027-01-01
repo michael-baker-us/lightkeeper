@@ -19,9 +19,16 @@ type Group struct {
 	partialRSS                  bool
 }
 
+func (r Row) protectedApp() bool {
+	return r.Protected != nil && r.ApplicationID != ""
+}
+
 func (r Row) groupKey() string {
 	if r.Group != nil {
 		return r.Group.Members[0].groupKey()
+	}
+	if r.protectedApp() {
+		return "app:" + r.ApplicationID
 	}
 	if r.Root != nil && *r.Root != "" {
 		return "repo:" + *r.Root
@@ -83,18 +90,19 @@ func (v portView) groups(s model.Snapshot, query string) []Row {
 		}
 		g := &Group{Members: members}
 		// Never copy a member's identity into a summary. The schedule is
-		// the earliest stop, used for sorting and drawing the shared scale.
+		// the earliest stop, used for sorting and the group inspector.
 		first := members[0]
-		owner := first.Owner
-		// A bundled runtime (e.g. Python.app) can override the process
-		// owner label. The summary still represents the whole worktree.
-		if first.Root != nil && *first.Root != "" {
-			name := filepath.Base(*first.Root)
+		owner, root := first.Owner, first.Root
+		if first.protectedApp() {
+			// A helper's working directory does not describe its parent app.
+			root = nil
+		} else if root != nil && *root != "" {
+			name := filepath.Base(*root)
 			if !strings.EqualFold(owner, name) {
 				owner = name
 			}
 		}
-		header := Row{Group: g, Target: model.Target{Owner: owner, Root: first.Root}}
+		header := Row{Group: g, Target: model.Target{Owner: owner, Root: root}}
 		seen := make(map[string]bool)
 		for i, member := range members {
 			members[i].child = true
@@ -167,14 +175,25 @@ func (m *state) groupPanel(r Row, budget int) []string {
 	if d := r.Schedule.Deadline; d != nil {
 		next = model.When(m.now, *d) + " · " + model.Left(d.Sub(m.now)) + " left"
 	}
-	path := r.Path()
-	if r.Root == nil || *r.Root == "" {
+	source, path := "Source", r.Path()
+	if g.Members[0].protectedApp() {
+		var pids []int
+		for _, member := range g.Members {
+			pids = append(pids, member.PID)
+		}
+		slices.Sort(pids)
+		var labels []string
+		for _, pid := range slices.Compact(pids) {
+			labels = append(labels, strconv.Itoa(pid))
+		}
+		source, path = "PIDs", strings.Join(labels, ", ")
+	} else if r.Root == nil || *r.Root == "" {
 		path = fmt.Sprintf("%s · PID %d", g.Members[0].Executable, g.Members[0].PID)
 	}
 	info := func(k, v, col string) string { return m.box(m.c(pad(k, 10), dim)+m.c(v, col), w) }
 	return []string{
 		m.top(title, r.Memory(), w),
-		info("Source", path, fg),
+		info(source, path, fg),
 		info("Ports", g.PortList(), mint),
 		info("Processes", fmt.Sprintf("%d total · %d timed · %d protected", g.Processes, g.Timed, g.Protected), fg),
 		info("Next stop", next, m.tone(r)),
@@ -191,9 +210,6 @@ func (r Row) stopLabel(now time.Time) string {
 		}
 		seconds := int((remaining + time.Second - 1) / time.Second)
 		label = fmt.Sprintf("%d:%02d left", seconds/60, seconds%60)
-	}
-	if r.Group != nil && r.Schedule.Deadline != nil {
-		return "Next " + strings.TrimSuffix(label, " left")
 	}
 	return label
 }

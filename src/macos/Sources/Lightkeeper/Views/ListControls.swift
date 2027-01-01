@@ -436,17 +436,16 @@ struct GroupRow: View {
 
   var body: some View {
     let inlineMemory = !memoryColumn && store.display.column == .rss
-    let summary = menu && inlineMemory ? item.portCount : item.summary
+    // Keep group memory aligned with the individual rows' Memory column.
+    let inset: CGFloat = menu ? 30 : memoryColumn ? 14 + 6 + (Column.stop.size ?? 0) : 14
     GroupHeaderLabel(title: item.owner, symbol: item.groupSymbol,
-      open: open, hasPins: item.pinned, trailingInset: menu ? 30 : 14) {
-      Text(inlineMemory ? "\(summary) · \(item.memory)" : summary)
+      open: open, hasPins: item.pinned, trailingInset: inset) {
+      Text(inlineMemory ? "\(item.summary) · \(item.memory)" : item.summary)
         .foregroundStyle(Color.detail).fixedSize()
       if memoryColumn {
         Text(item.memory).foregroundStyle(Color.detail)
           .frame(width: Column.rss.size, alignment: .trailing)
       }
-      Status(group: item)
-        .frame(width: menu ? Panel.badgeWidth : Column.stop.size, alignment: .trailing)
     }.background(Color.brand.opacity(selected ? 0.13 : 0.065))
       .help("\(item.owner) · \(item.summary) · \(item.memory)")
       .accessibilityElement(children: .combine)
@@ -462,9 +461,8 @@ struct GroupInspector: View {
         Label(item.owner, systemImage: item.groupSymbol).font(Panel.title)
           .foregroundStyle(Color.brand)
         Text(item.summary).foregroundStyle(Color.detail)
-        if let target = item.members.first?.target {
-          Text(target.projectRoot ?? "\(target.executable ?? "Process") · PID \(target.pid)")
-            .monospaced().textSelection(.enabled)
+        if let source = item.groupSource {
+          Text(source).monospaced().textSelection(.enabled)
         }
         Divider()
         LabeledContent("Memory", value: item.memory)
@@ -478,7 +476,9 @@ struct GroupInspector: View {
         Text("Ports").font(Panel.heading)
         Text(item.ports.map { ":\($0)" }.joined(separator: ", ")).monospaced().textSelection(
           .enabled)
-        Text("Select a port in this group to inspect its process or edit its schedule.")
+        Text(item.protected == item.processes
+          ? "Select a port in this group to inspect its process."
+          : "Select a port in this group to inspect its process or edit its schedule.")
           .foregroundStyle(Color.detail)
       }.font(Panel.detail).padding(14).frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -4,7 +4,7 @@
 │   PORT   OWNER       PROCESS       RSS     now  30     60   90m  STOPS       │
 │ ──────────────────────────────────────────────────────────────────────────── │
 │   :3000  Postie      node          286M    ━━━━━━━━━●┄┄┄┄┄┄┄┄┄┄  42m left    │
-│   ▾ Snowshift     10 ports 3 procs 582M    ━━━━●┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  Next 18m    │
+│   ▾ Snowshift     10 ports 3 procs 582M                                      │
 │ ›│ :4100 Snowshift   PID 8442      96M     ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄∞  No limit    │
 │  │                   snowshift-background-worker-service                     │
 │  │ :4101 Snowshift   PID 8442      96M     ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄∞  No limit    │

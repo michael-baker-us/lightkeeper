@@ -83,6 +83,9 @@ func (m *state) box(s string, n int) string {
 }
 
 func (m *state) tone(t Row) string {
+	if m.stopping(t.ID) {
+		return purple
+	}
 	if t.Protected != nil {
 		return gold
 	}

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -22,6 +23,64 @@ func (m *state) scope() string {
 
 func (m *state) scopeFits() bool {
 	return width(m.scope())+2 <= m.w && width(m.input)+37 <= m.w && m.h >= 10 && m.w >= 46
+}
+
+func (m *state) stopping(id string) bool {
+	if id == "" || m.status == "STALE" {
+		return false
+	}
+	if id == m.sendingStop {
+		return true
+	}
+	for _, stop := range m.s.Stopping {
+		if stop.Target == id {
+			return true
+		}
+	}
+	return false
+}
+
+// A growing and shrinking segment indicates activity, not a completion estimate.
+func stopSweep(width, frame int) string {
+	width = max(1, width)
+	phase := (float64(frame%sweepFrames) + 0.5) / sweepFrames
+	edge := func(start float64) int {
+		t := min(1, max(0, (phase-start)/0.66))
+		return int(math.Round(float64(width) * t * t * (3 - 2*t)))
+	}
+	left := min(width-1, edge(0.34))
+	right := max(left+1, edge(0))
+	return strings.Repeat("┄", left) + strings.Repeat("━", right-left) + strings.Repeat("┄", width-right)
+}
+
+func (m *state) hasStopActivity() bool {
+	return m.status != "STALE" && !m.s.Partial && (len(m.s.Stopping) > 0 || m.sendingStop != "")
+}
+
+func (m *state) stopProgress() string {
+	if !m.hasStopActivity() {
+		return ""
+	}
+	suffix := "  " + stopSweep(min(18, m.w/4), m.sweepFrame)
+	var owner, scope string
+	switch len(m.s.Stopping) {
+	case 0:
+		target, ok := m.s.Find(m.sendingStop)
+		if !ok {
+			return ""
+		}
+		owner, scope = target.Owner, target.Scope()
+	case 1:
+		owner, scope = m.s.Stopping[0].Owner, m.s.Stopping[0].Scope
+	default:
+		return fmt.Sprintf("Stopping %d processes", len(m.s.Stopping)) + suffix
+	}
+	room := m.w - width(suffix) - 2
+	if ports := strings.Fields(scope); len(ports) > 1 && width(owner+scope)+10 > room {
+		scope = fmt.Sprintf("%s +%d", ports[0], len(ports)-1)
+	}
+	owner = strings.TrimSpace(pad(owner, room-width(scope)-10))
+	return "Stopping " + owner + " " + scope + suffix
 }
 
 func (m *state) footer() []string {
@@ -90,6 +149,8 @@ func (m *state) footer() []string {
 	if m.notice != "" && m.now.Before(m.until) {
 		note = m.notice
 		col = gold
+	} else if progress := m.stopProgress(); progress != "" {
+		note, col = progress, purple
 	}
 	out := []string{m.c(" "+note, col)}
 	keys := ""
@@ -119,7 +180,7 @@ func (m *state) footer() []string {
 		}
 		actions = append(actions, [2]string{"m", mode})
 	}
-	if m.sel().ID != "" && m.sel().Protected == nil && m.writable() {
+	if m.sel().ID != "" && m.sel().Protected == nil && !m.stopping(m.sel().ID) && m.writable() {
 		actions = append(actions, [2]string{"l", "lease"}, [2]string{"c", "curfew"}, [2]string{"r", "release"}, [2]string{"x", "stop"})
 	}
 	actions = append(actions, [2]string{"?", "help"}, [2]string{"q", "quit"})
@@ -246,9 +307,12 @@ func (m *state) render() string {
 			// Keep the full name visible in short windows before dropping any
 			// controls needed to review or confirm an action.
 			spare += len(footer) - 1
-			footer = []string{m.c(" p compact   ? help   q quit", dim)}
-			if m.processHeight(m.sel(), cols.process) > spare {
+			if m.stopProgress() != "" || m.notice != "" && m.now.Before(m.until) {
+				footer = footer[:1]
+			} else if m.processHeight(m.sel(), cols.process) > spare {
 				footer = []string{m.c(" Enlarge to see full name · p compact · q quit", gold)}
+			} else {
+				footer = []string{m.c(" p compact   ? help   q quit", dim)}
 			}
 		}
 		panels := m.panels(available)

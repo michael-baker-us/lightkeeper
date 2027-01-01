@@ -289,12 +289,8 @@ func (m *state) table(n int, cols tableColumns) []string {
 			}
 			return m.paint.style(pad(s, n-1)+" ", color, back, active && (color == fg || color == mint))
 		}
-		label := t.stopLabel(m.now)
-		if len(label) > 11 {
-			label = strings.TrimSuffix(label, " left")
-		}
 		extra := m.processLines(t, proc)
-		var identity string
+		var identity, status string
 		if g := t.Group; g != nil {
 			fold := groupPrefix(m.folds.open(t.key()), t.pinned)
 			count := g.portCount()
@@ -307,8 +303,23 @@ func (m *state) table(n int, cols tableColumns) []string {
 			}
 			procWidth := min(proc, width(processes)+1)
 			ownerWidth := 7 + name + proc - procWidth - width(count) - 1
+			if g.Members[0].protectedApp() && width(fold+t.Owner) >= ownerWidth {
+				// Keep the app name visible in compact terminals. Process
+				// counts remain available in the inspector.
+				ownerWidth += procWidth
+				procWidth = 0
+			}
 			identity = cell(fold+t.Owner, purple, ownerWidth) + cell(count, mint, width(count)+1) + cell(processes, dim, procWidth)
+			status = m.paint.style(space(track+2+11), dim, back, false)
 		} else {
+			label := t.stopLabel(m.now)
+			if m.stopping(t.ID) {
+				label = "Stopping…"
+			}
+			if len(label) > 11 {
+				label = strings.TrimSuffix(label, " left")
+			}
+			status = m.track(t, track, back) + m.paint.style("  "+pad(label, 11), m.tone(t), back, active)
 			port := fmt.Sprintf(":%d", t.Port)
 			if t.child {
 				prefix = "│"
@@ -317,7 +328,12 @@ func (m *state) table(n int, cols tableColumns) []string {
 				}
 			}
 			process := t.Executable
-			if len(extra) > 0 {
+			if t.child && t.protectedApp() {
+				t.Owner = fmt.Sprintf("PID %d", t.PID)
+				if len(extra) > 0 {
+					process = ""
+				}
+			} else if len(extra) > 0 {
 				process = fmt.Sprintf("PID %d", t.PID)
 				if len(process) >= proc {
 					process = fmt.Sprintf("#%d", t.PID)
@@ -331,7 +347,7 @@ func (m *state) table(n int, cols tableColumns) []string {
 			}
 			identity = cell(port, m.tone(t), 7) + cell(t.Owner, fg, name) + cell(process, "#ADC1E2", proc)
 		}
-		row := m.paint.style(mark+prefix, cyan, back, active) + identity + cell(strings.Replace(t.Memory(), " MiB", "M", 1), dim, ram) + m.track(t, track, back) + m.paint.style("  "+pad(label, 11), m.tone(t), back, active)
+		row := m.paint.style(mark+prefix, cyan, back, active) + identity + cell(strings.Replace(t.Memory(), " MiB", "M", 1), dim, ram) + status
 		border := m.c("│", line)
 		margin := m.paint.style(" ", fg, back, false)
 		lines = append(lines, border+margin+row+margin+border)

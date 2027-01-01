@@ -2,10 +2,12 @@ import SwiftUI
 
 struct ListenerName: View {
   let row: Listener
+  let showPID: Bool
 
   var body: some View {
     HStack(spacing: 4) {
-      Text(row.target.owner).font(Panel.heading).help(row.target.owner)
+      Text(showPID ? "PID \(row.target.pid)" : row.target.owner)
+        .font(Panel.heading).monospacedDigit().help(row.target.owner)
       if row.networkBound {
         Image(systemName: "network").font(Panel.caption).foregroundStyle(Color.detail)
           .fixedSize().accessibilityLabel("May be reachable from the network")

@@ -223,6 +223,7 @@ struct Desktop: View {
     -> some View
   {
     let t = row.target
+    let appChild = child && row.applicationGroupID != nil
     let full = store.display.fullProcess
     return HStack(spacing: 6) {
       Text(":" + String(row.port)).font(Panel.port)
@@ -230,13 +231,15 @@ struct Desktop: View {
           width: Column.port.size, alignment: child ? .center : .leading
         )
       VStack(alignment: .leading, spacing: 1) {
-        ListenerName(row: row)
-        HStack(spacing: 4) {
-          if t.branch != nil { Image(systemName: "arrow.triangle.branch") }
-          Text(t.branch ?? "PID \(t.pid)").help(t.branch ?? "PID \(t.pid)")
-        }.font(Panel.caption).foregroundStyle(Color.detail)
-        if full && !columns.contains(.process) {
-          ProcessName(target: t, full: true).font(Panel.caption)
+        ListenerName(row: row, showPID: appChild)
+        if !appChild || t.branch != nil {
+          HStack(spacing: 4) {
+            if t.branch != nil { Image(systemName: "arrow.triangle.branch") }
+            Text(t.branch ?? "PID \(t.pid)").help(t.branch ?? "PID \(t.pid)")
+          }.font(Panel.caption).foregroundStyle(Color.detail)
+        }
+        if (full || appChild) && !columns.contains(.process) {
+          ProcessName(target: t, full: full).font(Panel.caption)
         }
       }.frame(maxWidth: .infinity, alignment: .leading)
       if columns.contains(.process) {

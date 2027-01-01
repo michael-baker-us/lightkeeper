@@ -84,26 +84,28 @@ func inspect(ctx context.Context, o owner) model.Target {
 		}
 	}
 	t.Protected = model.Optional(reason)
-	t.Owner = listenerOwner(t, exe)
+	t.Owner, t.ApplicationID = listenerIdentity(t, exe)
 	t.Fingerprint = digest(t.ID, dir, root, t.Command, uint32(b.pbi_ppid), reason)
 	return t
 }
 
 // A recognized development server can run inside a bundle such as Python.app.
 // Keep the runtime in Executable and use the project or folder as its owner.
-func listenerOwner(t model.Target, exe string) string {
+func listenerIdentity(t model.Target, exe string) (owner, applicationID string) {
 	if t.Protected != nil {
-		if app, _, ok := strings.Cut(exe, ".app/"); ok {
-			return model.Clean(filepath.Base(app))
+		// Nested helpers have their own bundles. Use the outer installation
+		// path to distinguish apps with identical names without exporting it.
+		if app, _, ok := strings.Cut(exe, ".app/"); ok && app != "" {
+			return model.Clean(filepath.Base(app)), digest("app", app)[:32]
 		}
 	}
 	if t.Root != nil {
-		return filepath.Base(*t.Root)
+		return filepath.Base(*t.Root), ""
 	}
 	if t.Protected == nil && t.CWD != nil && *t.CWD != "/" {
-		return filepath.Base(*t.CWD)
+		return filepath.Base(*t.CWD), ""
 	}
-	return t.Executable
+	return t.Executable, ""
 }
 
 func development(name string, args []string, dir string) string {

@@ -132,6 +132,9 @@ for finish in (b'q',b'\x03',signal.SIGINT):
         assert b"No limit" in send(b"r")
         send(b"x")
         send(b"n")
+        send(b"x")
+        progress=send(b"y")
+        assert b"Stopping" in progress and "━".encode() in progress and b"Up to" not in progress,progress[-300:]
     if isinstance(finish,bytes): os.write(master,finish)
     else: p.send_signal(finish)
     end=read(.4)
