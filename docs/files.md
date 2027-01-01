@@ -2,13 +2,15 @@
 
 # Developer files
 
-Open **Files** in the menu bar or desktop window. Files are grouped by **Tool** by default. **Detected** lists common configuration files that exist on your Mac. **Added** shows shortcuts you saved. Use **Configs** for files outside AI Tools. Search by filename, type, tool or path. Press **⌘R** to check again.
+Open **Files** in the menu bar or desktop window. Files start grouped by **Tool** and sorted by **Name** (A–Z). **Detected** lists common configuration files that exist on your Mac. **Added** shows shortcuts you saved. Use **Configs** for files outside AI Tools. Search by filename, type, tool or path. Press **⌘R** to check again.
 
 <img src="images/menu-files.png" width="394" alt="Files sorted by name and grouped by source, with an added .env.local file and five detected configs.">
 
 Hover over a file and click the pin or choose **Pin** from its context menu. **Pinned** includes both detected and added files. Pins stay first for every sort. Groups containing pins come first, with pinned files at the top of each group. Pins follow the listed path, including symlinks. Unpinning keeps the shortcut and the file.
 
-Open **View** to sort by **Name**, **Folder**, **Tool** or **Source**. The arrow changes the direction for both groups and files. Groups follow the sort value of their first file, even when collapsed. With **Name** selected, the first pinned filename sets the order among groups with pins. **Default** orders headings alphabetically and preserves the original file order within pinned and unpinned rows.
+Each row shows the file size and time since its last modification. Hover for the exact byte count and timestamp. For a symlink, both refer to its target. Choose **Size ↓** to see the largest files first. Choose **Modified ↓** for newest first. Missing timestamps stay last within each set of pinned or unpinned files.
+
+Open **View** to sort by **Name**, **Folder**, **Tool**, **Source**, **Modified** or **Size**. Headings sort by their own names. **Sort by** orders the files within each group and omits the grouping field. For example, with **Group by → Folder**, `kit2` comes before `kit10` even if `kit10` contains `alpha.txt`. The arrow reverses both levels. If you group by the current sort field, Files switches to **Name**. Changing groups restores the previous sort unless you choose another field.
 
 Use **Group by** to switch to **Folder** or **Source**. **Source** separates added files from detected ones. Choose **None** for a flat list. Click a heading to toggle one group. The double chevron expands or collapses all groups across Projects, Ports and Files in both Mac views for the session.
 

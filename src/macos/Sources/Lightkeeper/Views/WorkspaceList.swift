@@ -335,9 +335,16 @@ private struct ProjectLine: View {
             Image(systemName: "eye.slash").font(Panel.caption).accessibilityLabel("Hidden project")
           }
           Text(p.name).font(Panel.heading).help(p.path)
-          if let commit = p.git?.latest {
-            Text(commit.age(store.now)).font(Panel.caption).foregroundStyle(Color.detail)
-              .fixedSize().help("\(commit.subject) · \(commit.date.formatted())")
+          if let git = p.git {
+            if let edit = git.lastEdit, store.projectDisplay.activeColumn != .activity || git.latest == nil {
+              let date = Date(timeIntervalSince1970: edit)
+              Text("Edited \(date.age(at: store.now))").font(Panel.caption).foregroundStyle(Color.detail)
+                .fixedSize().help("Latest modified file in local changes · \(date.formatted())")
+            } else if let commit = git.latest {
+              Text("Commit \(commit.age(store.now))").font(Panel.caption).foregroundStyle(Color.detail)
+                .fixedSize().help("Last commit · \(commit.date.formatted())\n\(commit.author) · \(commit.subject)")
+                .accessibilityLabel("Last commit \(commit.age(store.now))")
+            }
           }
         }
         HStack(spacing: 4) {
@@ -399,6 +406,7 @@ private struct ProjectDetail: View {
       }
       Text(p.path).textSelection(.enabled).lineLimit(2).truncationMode(.middle)
         .font(Panel.caption.monospaced()).foregroundStyle(Color.detail).help(p.path)
+      ProjectSizeLine(path: p.path)
       if let git = p.git {
         GitOverview(project: p, status: git, inspector: inspector)
           .id(p.branch)
@@ -424,6 +432,7 @@ private struct ProjectDetail: View {
             }
             Text(row.target.executable ?? row.target.owner).font(Panel.detail)
             Spacer(minLength: 0)
+            ProcessUptime(target: row.target)
             Status(t: row.target)
             Image(systemName: "chevron.right").font(Panel.chevron).foregroundStyle(Color.detail)
           }.lineLimit(1).frame(height: Panel.target).contentShape(Rectangle())
@@ -455,5 +464,37 @@ private struct ProjectDetail: View {
         }
       }.buttonStyle(PanelButtonStyle())
     }.frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+private struct ProjectSizeLine: View {
+  @EnvironmentObject private var store: Store
+  let path: String
+
+  var body: some View {
+    let result = store.projectSizes[path]
+    HStack(spacing: 6) {
+      Label("Folder size", systemImage: "folder").foregroundStyle(Color.detail)
+      Spacer(minLength: 4)
+      if store.measuringProject == path {
+        ProgressView().controlSize(.small)
+        Text("Measuring…").foregroundStyle(Color.detail)
+      } else {
+        switch result {
+        case .measured(let size):
+          Text(size.label).monospacedDigit().lineLimit(1)
+            .help("\(size.bytes.formatted()) bytes" + (size.partial ? " · Some paths could not be counted" : ""))
+        case .failed(let message):
+          Text("Unavailable").foregroundStyle(PortStyle.protected.ink).help(message)
+        case nil: EmptyView()
+        }
+        Button { store.measureFolder(path) } label: {
+          if result == nil { Text("Calculate") }
+          else { Image(systemName: "arrow.clockwise").frame(width: 20, height: 18) }
+        }.buttonStyle(.link).disabled(store.measuringProject != nil)
+          .accessibilityLabel(result == nil ? "Calculate folder size" : "Recalculate folder size")
+          .help("Includes Git, dependencies and build files. Skips symbolic links.")
+      }
+    }.font(Panel.caption).frame(minHeight: 18)
   }
 }

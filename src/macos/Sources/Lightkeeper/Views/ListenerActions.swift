@@ -1,5 +1,30 @@
 import SwiftUI
 
+// The process may have opened its socket after it started.
+struct ProcessUptime: View {
+  @EnvironmentObject private var store: Store
+  let target: Target
+
+  static func label(_ interval: TimeInterval) -> String {
+    let seconds = max(0, Int(interval))
+    let minutes = seconds / 60
+    let hours = minutes / 60
+    let days = hours / 24
+    if days > 0 { return "\(days)d" + (hours % 24 == 0 || days >= 100 ? "" : " \(hours % 24)h") }
+    if hours > 0 { return "\(hours)h" + (minutes % 60 == 0 ? "" : " \(minutes % 60)m") }
+    return minutes > 0 ? "\(minutes)m" : "\(seconds)s"
+  }
+
+  var body: some View {
+    if let start = target.startedAt {
+      let uptime = Self.label(store.now.timeIntervalSince(start))
+      Text("Up \(uptime)").font(Panel.caption).monospacedDigit().foregroundStyle(Color.detail)
+        .fixedSize().accessibilityLabel("Process uptime \(uptime)")
+        .help("Process started " + start.formatted(date: .abbreviated, time: .standard))
+    }
+  }
+}
+
 struct ListenerName: View {
   let row: Listener
   let showPID: Bool
@@ -13,6 +38,7 @@ struct ListenerName: View {
           .fixedSize().accessibilityLabel("May be reachable from the network")
           .help("May be reachable from the network. Firewall rules still apply.")
       }
+      ProcessUptime(target: row.target)
     }
   }
 }
@@ -45,6 +71,7 @@ struct ProcessScope: View {
     Text("PID " + String(target.pid) + "  ·  " + target.scope)
       .font(Panel.caption.monospaced()).foregroundStyle(Color.detail)
       .fixedSize(horizontal: false, vertical: true)
+      .help(target.startedAt.map { "Started " + $0.formatted(date: .abbreviated, time: .standard) } ?? target.scope)
   }
 }
 

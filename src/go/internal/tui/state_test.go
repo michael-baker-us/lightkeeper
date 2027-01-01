@@ -14,7 +14,7 @@ import (
 
 func fixture() *state {
 	d := demo.New()
-	m := &state{sim: d, w: 100, h: 30}
+	m := &state{sim: d, work: newWorkspaceState(), w: 100, h: 30}
 	m.accept(d.S, "DEMO")
 	m.selectRow("demo-snowshift/5173")
 	m.sample()

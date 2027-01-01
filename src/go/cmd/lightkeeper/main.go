@@ -35,6 +35,7 @@ lightkeeper ls [--group | --json] [--hide-protected]
 lightkeeper inspect PORT [--target ID] [--json]
 lightkeeper {lease PORT 45m | at PORT HH:MM | release PORT | stop PORT} [--target ID --yes]
 lightkeeper {projects | git} [--json] [--hide-protected] [--show-hidden]
+lightkeeper projects size PATH [--json]
 lightkeeper git details PATH [--json]
 lightkeeper git fetch PATH REMOTE DESTINATION --yes
 lightkeeper {pin | unpin | hide | unhide} [PATH]
@@ -121,6 +122,9 @@ func run(args []string) int {
 	}
 	if options.Grouped && (jsonMode || len(rest) > 0 && rest[0] != "ls") {
 		return fail(2, "--group is available for the dashboard and plain ls only")
+	}
+	if len(rest) == 3 && rest[0] == "projects" && rest[1] == "size" && sim == nil && !yes && id == "" && !options.HideProtected {
+		return projectSize(ctx, rest[2], jsonMode)
 	}
 	if len(rest) > 0 && rest[0] == "ports" && sim == nil && !yes {
 		return portPreferences(ctx, rest[1:], id, jsonMode)
@@ -266,14 +270,14 @@ func run(args []string) int {
 			fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%d\t%d\t%s\t%s\n", row.Owner, ports, procs, row.Memory(), timed, protected, next, model.Value(row.Root))
 		}
 	} else {
-		fmt.Fprintln(w, "PORT\tOWNER\tPROCESS\tPID\tBRANCH\tRSS\tSTOP\tBIND")
+		fmt.Fprintln(w, "PORT\tOWNER\tPROCESS\tPID\tBRANCH\tRSS\tUPTIME\tSTOP\tBIND")
 		for _, row := range tui.Rows(s) {
 			t := row.Target
 			binding := "Local"
 			if t.NetworkBound(row.Port) {
 				binding = "Network"
 			}
-			fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%s\t%s\t%s\t%s\n", row.Port, t.Owner, t.Executable, t.PID, model.Value(t.Branch), t.Memory(), t.Label(now), binding)
+			fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\n", row.Port, t.Owner, t.Executable, t.PID, model.Value(t.Branch), t.Memory(), t.ShortUptime(now), t.Label(now), binding)
 		}
 	}
 	if err := w.Flush(); err != nil {

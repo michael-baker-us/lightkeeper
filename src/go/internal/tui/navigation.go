@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -65,6 +66,29 @@ func filterLabel(filter string) string {
 		return filter
 	}
 	return "[" + filter + "]"
+}
+
+// Files and Projects sort within each group. Activity already separates
+// running projects from idle ones, so the running-first sort adds nothing.
+func redundantSort(field, group string) bool {
+	return field == group || field == runningFirst && group == "activity"
+}
+
+// Fall back without overwriting the preferred field when grouping changes.
+func activeSort(fields []string, preferred int, group string) string {
+	if redundantSort(fields[preferred], group) {
+		return "name"
+	}
+	return fields[preferred]
+}
+
+func nextSort(fields []string, preferred int, group string) int {
+	current := activeSort(fields, preferred, group)
+	next := (slices.Index(fields, current) + 1) % len(fields)
+	if redundantSort(fields[next], group) {
+		next = (next + 1) % len(fields)
+	}
+	return next
 }
 
 func sortArrow(descending bool) string {

@@ -38,7 +38,7 @@ func (m *state) inspectProject(p project.Project) tea.Cmd {
 				data.Commits = []project.Commit{*p.Git.Latest}
 			}
 			if p.Git.Changed > 0 {
-				data.Files = []project.Change{{Path: "README.md", Code: "M", Lines: &project.Lines{Added: 12, Removed: 4}}, {Path: "src/views/Overview.swift", Code: "M", Lines: &project.Lines{Added: 58, Removed: 16}}, {Path: "tests/OverviewTests.swift", Code: "?"}}
+				data.Files = []project.Change{{Path: "README.md", Code: "M", Lines: &project.Lines{Added: 12, Removed: 4}}, {Path: "src/views/Overview.swift", Code: "M", Lines: &project.Lines{Added: 58, Removed: 16}}, {Path: "tests/OverviewTests.swift", Code: "?", ModifiedAt: p.Git.LastEdit}}
 				data.Total = &project.Lines{Added: 70, Removed: 20}
 			}
 			return gitInspectionResult{target: d, data: data}
@@ -100,6 +100,15 @@ func (m *state) gitLines(d *gitInspection) []string {
 		} else {
 			f := d.files[i-len(d.header)]
 			label = f.Label()
+			if f.ModifiedAt != nil {
+				age := project.Age(*f.ModifiedAt, m.now)
+				if f.SizeBytes != nil {
+					age = project.FormatSize(*f.SizeBytes) + " · " + age
+				}
+				if width(label+age)+6 <= m.w {
+					label = pad(label, m.w-4-width(age)) + age
+				}
+			}
 			if f.Code == "!" {
 				color = red
 			}

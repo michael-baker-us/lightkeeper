@@ -28,7 +28,7 @@ func TestWorkspaceNavigation(t *testing.T) {
 	if !strings.Contains(m.render(), "Projects") || !strings.Contains(m.render(), "snowshift") {
 		t.Fatal(m.render())
 	}
-	if !strings.Contains(m.render(), "↓4 origin/main") || !strings.Contains(m.render(), "3 changes") || !strings.Contains(m.render(), "Tab files") {
+	if !strings.Contains(m.render(), "changes↓") || m.work.rows[1].Name != "snowshift" || !strings.Contains(m.render(), "3 changes") || !strings.Contains(m.render(), "Tab files") {
 		t.Fatal(m.render())
 	}
 	press(tea.KeyTab)
@@ -49,7 +49,7 @@ func TestWorkspaceNavigation(t *testing.T) {
 		}
 	}
 	press(tea.KeyDown)
-	press(tea.KeyDown)
+	press(tea.KeyUp)
 	if !strings.Contains(m.render(), "↑2") || !strings.Contains(m.render(), "2 modified") {
 		t.Fatal(m.render())
 	}
@@ -63,6 +63,37 @@ func TestWorkspaceNavigation(t *testing.T) {
 	}
 }
 
+func TestProjectSizeOnDemand(t *testing.T) {
+	m := stack()
+	m.ctx = t.Context()
+	driveDemo(t, m, "tab")
+	w := &m.work
+	path := w.rows[w.index].Path
+	if w.measuring != "" || len(w.sizes) > 0 {
+		t.Fatal("unexpected automatic scan")
+	}
+	cmd := m.workspaceKey("z")
+	if cmd == nil || w.measuring != path || !strings.Contains(m.render(), "Measuring") {
+		t.Fatal(m.render())
+	}
+	m.workspaceKey("down")
+	if m.workspaceKey("z") != nil {
+		t.Fatal("started a second scan")
+	}
+	m.Update(cmd())
+	if w.sizes[path] != "273 MB · 3246 files" || strings.Contains(m.render(), "273 MB") {
+		t.Fatal(w.sizes)
+	}
+	m.workspaceKey("up")
+	if !strings.Contains(m.render(), "273 MB") {
+		t.Fatal(m.render())
+	}
+	m.workspaceKey("up")
+	if m.workspaceKey("z") != nil {
+		t.Fatal("measured group")
+	}
+}
+
 func TestWorkspaceHideReveal(t *testing.T) {
 	m := stack()
 	m.ctx = context.Background()
@@ -72,7 +103,7 @@ func TestWorkspaceHideReveal(t *testing.T) {
 		}
 	}
 	key("tab")
-	project := m.work.items[0]
+	project := m.work.rows[m.work.index].Project
 	n := len(m.work.rows)
 	key("H")
 	if len(m.work.rows) != n-1 || m.work.rows[m.work.index].Path == project.Path {
@@ -99,6 +130,7 @@ func TestProjectViewControls(t *testing.T) {
 	m := stack()
 	w := &m.work
 	w.view.group = slices.Index(projectGroups[:], "none")
+	w.view.order, w.view.descending = slices.Index(projectSorts[:], runningFirst), false
 	m.tab = projectsTab
 	a := project.Project{Name: "api", Path: "/a/team/api", Branch: "main", Pinned: true}
 	b := project.Project{Name: "web", Path: "/a/team/web", Branch: "main", Ports: []int{80, 81}, RSS: model.Ptr(uint64(5))}
@@ -228,9 +260,10 @@ func TestProjectGitControls(t *testing.T) {
 		{Name: "conflict", Path: "/conflict", Git: &project.Status{Changed: 2, Conflicts: 1}},
 		{Name: "hidden", Path: "/hidden", Hidden: true, Git: &project.Status{Changed: 10}},
 	})
-	for projectSorts[w.view.order] != "changes" {
-		m.workspaceKey("s")
+	if projectSorts[w.view.order] != "changes" || !w.view.descending {
+		t.Fatal("expected changes descending by default")
 	}
+	m.workspaceKey("S")
 	if w.rows[0].Name != "clean" || w.rows[2].Name != "dirty" {
 		t.Fatal(w.rows)
 	}
@@ -241,8 +274,10 @@ func TestProjectGitControls(t *testing.T) {
 	for range len(projectGroups) - 1 {
 		m.workspaceKey("g")
 	}
-	if w.rows[0].title() != "Clean" || w.rows[2].title() != "Changed" || w.rows[4].title() != "Conflicts" {
-		t.Fatal("sort groups by changes", w.rows)
+	for i, title := range []string{"Clean", "Local folders", "Unavailable", "Not checked", "Changed", "Conflicts"} {
+		if w.rows[2*i].title() != title {
+			t.Fatal("descending Git headings with pinned group first", w.rows)
+		}
 	}
 	w.view.order, w.view.descending = 0, false
 	w.rebuild()
@@ -273,8 +308,6 @@ func TestGitInspection(t *testing.T) {
 	m := stack()
 	m.ctx = context.Background()
 	m.Update(m.openTab(projectsTab)())
-	m.workspaceKey("down")
-	m.workspaceKey("down")
 	if cmd := m.workspaceKey("d"); cmd != nil {
 		m.Update(cmd())
 	} else {
@@ -299,6 +332,29 @@ func TestGitInspection(t *testing.T) {
 		t.Fatal("refresh did not clear cache")
 	}
 }
+func TestProjectFolderOrderIndependentOfRows(t *testing.T) {
+	w := workspaceState{}
+	w.view.order = slices.Index(projectSorts[:], "name")
+	w.replace([]project.Project{
+		{Name: "api", Path: "/kit10/api", Ports: []int{3000}},
+		{Name: "web", Path: "/kit2/web", Ports: []int{5173, 5174}},
+		{Name: "worker", Path: "/kit2/worker"},
+	})
+	if w.rows[0].group != "/kit2" || w.rows[1].Name != "web" {
+		t.Fatal(w.rows)
+	}
+	w.view.order = slices.Index(projectSorts[:], "ports")
+	w.rebuild()
+	if w.rows[0].group != "/kit2" || w.rows[1].Name != "worker" {
+		t.Fatal(w.rows)
+	}
+	w.view.descending = true
+	w.rebuild()
+	if w.rows[0].group != "/kit10" || w.rows[3].Name != "web" {
+		t.Fatal(w.rows)
+	}
+}
+
 func TestActivitySort(t *testing.T) {
 	w := workspaceState{}
 	w.view.group = slices.Index(projectGroups[:], "none")

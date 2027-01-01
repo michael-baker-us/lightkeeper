@@ -132,18 +132,109 @@ func TestPortFiltersAndSort(t *testing.T) {
 	}
 }
 
+func TestSortChoicesFollowGrouping(t *testing.T) {
+	for _, tc := range []struct {
+		fields  []string
+		groups  []string
+		exclude map[string]string
+	}{
+		{fileSorts[:], fileGroups[:], map[string]string{"folder": "folder", "tool": "tool", "source": "source"}},
+		{projectSorts[:], projectGroups[:], map[string]string{"folder": "folder", "branch": "branch", "activity": "running first"}},
+	} {
+		for _, group := range tc.groups {
+			want := slices.DeleteFunc(slices.Clone(tc.fields), func(field string) bool { return field == tc.exclude[group] })
+			for i, field := range want {
+				preferred := slices.Index(tc.fields, field)
+				if activeSort(tc.fields, preferred, group) != field {
+					t.Fatal(group, field)
+				}
+				next := nextSort(tc.fields, preferred, group)
+				if tc.fields[next] != want[(i+1)%len(want)] {
+					t.Fatal(group, field, tc.fields[next], want)
+				}
+			}
+		}
+	}
+}
+
+func TestGroupingTemporarilyFallsBackToName(t *testing.T) {
+	m := stack()
+	m.ctx = context.Background()
+	m.w = 120
+	m.work.view.order = slices.Index(projectSorts[:], runningFirst)
+	driveDemo(t, m, "tab", "S", "g")
+	if !strings.Contains(m.render(), "name↑") {
+		t.Fatal(m.render())
+	}
+	driveDemo(t, m, "S", "g")
+	if !strings.Contains(m.render(), "idle first↓") {
+		t.Fatal(m.render())
+	}
+	driveDemo(t, m, "tab", "s", "g", "g", "g") // Folder sort, then folder grouping.
+	if !strings.Contains(m.render(), "name↑") {
+		t.Fatal(m.render())
+	}
+	driveDemo(t, m, "g")
+	if !strings.Contains(m.render(), "folder↑") {
+		t.Fatal(m.render())
+	}
+	driveDemo(t, m, "g", "g", "g", "s") // From Name, skip Folder and choose Tool.
+	if !strings.Contains(m.render(), "tool↑") {
+		t.Fatal(m.render())
+	}
+	driveDemo(t, m, "g", "g")
+	if !strings.Contains(m.render(), "tool↑") {
+		t.Fatal(m.render())
+	}
+}
+
+func TestSizeFileOrder(t *testing.T) {
+	f := fileState{order: slices.Index(fileSorts[:], "size"), group: slices.Index(fileGroups[:], "none"),
+		items: []project.DeveloperFile{
+			{Path: "/a", SizeBytes: new(int64(1024))}, {Path: "/b", SizeBytes: new(int64(0))},
+			{Path: "/c"}, {Path: "/pin", Pinned: true, SizeBytes: new(int64(50))},
+		}}
+	for _, desc := range []bool{true, false} {
+		f.descending = desc
+		f.rebuild()
+		if f.rows[0].Path != "/pin" || f.rows[3].Path != "/c" || (f.rows[1].Path == "/a") != desc {
+			t.Fatal(desc, f.rows)
+		}
+	}
+}
+
+func TestModifiedFileOrder(t *testing.T) {
+	f := fileState{order: slices.Index(fileSorts[:], "modified"), items: []project.DeveloperFile{
+		{Path: "/a", ModifiedAt: new(int64(200))}, {Path: "/b", ModifiedAt: new(int64(95))},
+		{Path: "/c"}, {Path: "/pin", Pinned: true, ModifiedAt: new(int64(150))},
+	}}
+	for _, desc := range []bool{true, false} {
+		f.descending = desc
+		f.rebuild()
+		if f.rows[1].Path != "/pin" || f.rows[4].Path != "/c" || (f.rows[2].Path == "/a") != desc {
+			t.Fatal(desc, f.rows)
+		}
+	}
+}
+
 func TestFileSortGroupsAndSelection(t *testing.T) {
-	f := fileState{order: 1, items: []project.DeveloperFile{
+	f := fileState{items: []project.DeveloperFile{
 		{Path: "/a/zeta", Tool: "Git"}, {Path: "/b/middle", Tool: "npm"}, {Path: "/c/alpha", Tool: "SSH"}, {Path: "/a/beta", Tool: "Git"},
 	}}
 	f.rebuild()
-	if f.rows[0].group != "SSH" || f.rows[2].group != "Git" || f.rows[3].Path != "/a/beta" {
+	if f.rows[0].group != "Git" || f.rows[1].Path != "/a/beta" || f.rows[3].group != "npm" {
 		t.Fatal(f.rows)
 	}
-	f.index = 3
+	f.index = 1
+	f.group = slices.Index(fileGroups[:], "none")
+	f.rebuild()
+	if fileSorts[f.order] != "name" || f.rows[0].Path != "/c/alpha" || f.selected().Path != "/a/beta" {
+		t.Fatal(f.rows)
+	}
+	f.group = slices.Index(fileGroups[:], "tool")
 	f.descending = true
 	f.rebuild()
-	if f.rows[0].group != "Git" || f.rows[1].Path != "/a/zeta" || f.selected().Path != "/a/beta" {
+	if f.rows[0].group != "SSH" || f.rows[5].Path != "/a/zeta" || f.selected().Path != "/a/beta" {
 		t.Fatal(f.rows)
 	}
 	for i, group := range fileGroups {
@@ -159,6 +250,34 @@ func TestFileSortGroupsAndSelection(t *testing.T) {
 	f.items = slices.Delete(f.items, 3, 4)
 	f.rebuild()
 	if f.selected().Path == "/a/beta" || f.index >= len(f.rows) {
+		t.Fatal(f.rows)
+	}
+}
+
+func TestFolderAndFileOrder(t *testing.T) {
+	f := fileState{group: slices.Index(fileGroups[:], "folder"), items: []project.DeveloperFile{
+		{Path: "/kit10/a", Tool: "Git"}, {Path: "/kit2/z10", Tool: "AWS"},
+		{Path: "/kit2/z2", Tool: "Zsh"}, {Path: "/kit3/b", Tool: "npm", Pinned: true},
+	}}
+	f.rebuild()
+	if f.rows[0].group != "/kit3" || f.rows[2].group != "/kit2" || f.rows[3].Name() != "z2" || f.rows[4].Name() != "z10" {
+		t.Fatal(f.rows)
+	}
+	f.order = slices.Index(fileSorts[:], "tool")
+	f.rebuild()
+	if f.rows[2].group != "/kit2" || f.rows[3].Name() != "z10" {
+		t.Fatal(f.rows)
+	}
+	f.folds.set(f.foldKey("/kit2"), false)
+	f.descending = true
+	f.rebuild()
+	if len(f.rows) != 5 || f.rows[0].group != "/kit3" || f.rows[2].group != "/kit10" || f.rows[4].group != "/kit2" {
+		t.Fatal(f.rows)
+	}
+	f.search = "kit2"
+	f.folds.set(f.foldKey("/kit2"), true)
+	f.rebuild()
+	if f.count != 2 || f.rows[1].Name() != "z2" {
 		t.Fatal(f.rows)
 	}
 }
@@ -234,7 +353,7 @@ func TestViewBadges(t *testing.T) {
 	if width(title) != m.w || !strings.Contains(title, "[Changed] 4 [Git status]") {
 		t.Fatal(title)
 	}
-	title = m.viewTop("Files · All 9", "none", "", "default↑", "")
+	title = m.viewTop("Files · All 9", "none", "", "name↑", "")
 	if strings.Contains(title, "[") {
 		t.Fatal(title)
 	}

@@ -13,11 +13,25 @@ Open **Projects** in the menu bar or desktop window, or press **Tab** in the [te
 | Changed | Repositories with staged, modified, untracked or conflicted files |
 | Pinned | Bookmarked worktrees |
 
-Open **Projects → View** in the menu bar or desktop window. **Sort by** offers Priority (running, then idle), Name, Folder, Branch, Ports (count), Memory, Changes (local Git change count) and Last activity (latest commit time). The arrow reverses the order. Use **Group by** to switch from Folder to Activity (running or idle), Branch, Git status or None for a flat list. Folder groups use the complete parent path, so identically named folders stay separate. With Priority selected, groups use alphabetical order, running first for Activity, or conflicts first for Git status. Other sort fields order groups by the first project in each group. Missing values stay at the end of each set of pinned or unpinned rows. Click a heading to toggle one group. The double chevron expands or collapses all groups across Projects, Ports and Files in both Mac views for the session. Search and filters reveal matching rows. Each tab keeps its own sort and grouping choices.
+Open **Projects → View** in the menu bar or desktop window. The default sort is **Changes ↓**, which puts projects with the most local Git changes first within each folder. You can also sort by Name, Folder, Branch, Ports (count), Memory, Last activity (latest commit time) or whether a project has active ports (**Running first** or **Idle first**). Use **Group by** to switch from Folder to Activity, Branch, Git status or None for a flat list.
+
+**Sort by** orders projects within each group. Grouping by Folder or Branch hides that sort field. Activity hides **Running first** and **Idle first** because it already separates running and idle projects. Last activity still sorts by commit time. When the selected sort is hidden, Projects uses Name and restores your previous sort when available unless you choose a new one.
+
+Folder headings sort by full path (Z–A by default) and branches by name. In ascending order, Activity starts with running projects and Git status starts with conflicts. The arrow reverses both headings and rows. Pinned items and groups stay first. Missing values stay last within each set of pinned or unpinned rows.
+
+Click a heading to toggle one group. The double chevron expands or collapses all groups across Projects, Ports and Files in both Mac views for the session. Search and filters reveal matching rows. Each tab keeps its own sort and grouping choices.
+
+## Project size
+
+Open a project and click **Calculate** beside **Folder size**, or press **z** on a project in the terminal. Use the circular arrow or **z** again to recalculate. The last result stays in memory for this session. Opening or refreshing Projects never starts a size scan.
+
+The total sums logical file sizes, including `.git`, dependencies, ignored files and build output. It skips symbolic links and counts hard-linked files once. Actual disk usage can differ. An unreadable entry or the 20-second time limit makes the result **partial**.
 
 ## Inspect a repository
 
-Select a project in the desktop window to see its Git status and running ports side by side with the list. The menu bar and narrow windows expand details inline. Each row shows the age of the latest commit on the checked-out branch. For recent commits first, choose **View → Sort by → Last activity** and the down arrow.
+Select a project in the desktop window to see its Git status and running ports side by side with the list. The menu bar and narrow windows expand details inline. Hover over a row’s timestamp for the date and time. **Edited** shows the newest modification time among regular files in local Git changes. This can include changes made by tools. **Commit** shows the most recent commit on the current branch.
+
+Lightkeeper checks up to 128 changed paths per project on refresh. It skips deleted files and symlinks. For larger change sets or when no edit time is available, the row shows the commit age if known. Expand **Changed files** for individual modification times. For recent commits first within each group, choose **View → Sort by → Last activity** and the down arrow.
 
 ![Projects grouped by Git status. Snowshift is two commits ahead with two modified files, one untracked file and a server on port 5173.](images/projects-git.png)
 
@@ -64,6 +78,7 @@ Run these examples individually from the repository root. In the extracted packa
 
 ```sh
 ./build/lightkeeper projects
+./build/lightkeeper projects size . --json  # Bytes, file count and partial flag
 ./build/lightkeeper git details .  # One worktree, including files and recent history
 ./build/lightkeeper git details . --json
 ./build/lightkeeper git

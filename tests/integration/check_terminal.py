@@ -68,10 +68,11 @@ for finish in (b'q',b'\x03',signal.SIGINT):
         assert b"by project" in start and b"10 ports" in start
         projects=send(b"\t")
         assert b"Projects" in projects and b"Developer" in projects and b"folder" in projects
+        assert "changes↓".encode() in projects
         inspection=send(b"d")
         assert b"Git details" in inspection and b"Recent commits" in inspection
         assert b"Projects" in send(b"d")
-        assert b"name" in send(b"s")
+        assert b"last activity" in send(b"s")
         send(b"S")
         assert b"activity" in send(b"g")
         assert b"collapse" in send(b"\x1b[D")
@@ -79,10 +80,11 @@ for finish in (b'q',b'\x03',signal.SIGINT):
         assert b"Running" in send(b"F")
         assert b"Changed" in send(b"F")
         assert b"Pinned" in send(b"F")
-        assert b"Files" in send(b"\t")
+        files=send(b"\t")
+        assert b"Files" in files and b"name" in files
         assert b"Find" in send(b"/npm")
         send(b"\r")
-        assert b"name" in send(b"s")
+        assert b"folder" in send(b"s")
         send(b"S")
         assert b"source" in send(b"g")
         assert b"Configs" in send(b"F")

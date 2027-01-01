@@ -18,7 +18,7 @@ import (
 	"lightkeeper/internal/transport"
 )
 
-var fileSorts = [...]string{"default", "name", "folder", "tool", "source"}
+var fileSorts = [...]string{"name", "folder", "tool", "source", "modified", "size"}
 var fileGroups = [...]string{"tool", "source", "none", "folder"}
 var fileFilters = [...]string{"All", "Configs", "AI Tools", "Detected", "Added", "Pinned"}
 
@@ -55,10 +55,10 @@ func (m *state) readFiles() tea.Cmd {
 		return nil
 	}
 	m.files.busy = true
-	demo := m.sim != nil
+	demo, now := m.sim != nil, m.now
 	return func() tea.Msg {
 		if demo {
-			return fileResult{items: []project.DeveloperFile{
+			items := []project.DeveloperFile{
 				{Path: "/Users/demo/Developer/Snowshift/.env.local", Added: true, Available: true},
 				{Path: "/Users/demo/.npmrc", Tool: "npm", Available: true},
 				{Path: "/opt/homebrew/etc/npmrc", Tool: "npm global", Available: true},
@@ -68,7 +68,12 @@ func (m *state) readFiles() tea.Cmd {
 				{Path: "/Users/demo/.claude/CLAUDE.md", Tool: "Claude Code", Kind: "Instructions", Available: true},
 				{Path: "/Users/demo/.codex/AGENTS.md", Tool: "Codex", Kind: "Instructions", Available: true},
 				{Path: "/Users/demo/.agents/skills/code-review/SKILL.md", Tool: "Shared Skills", Kind: "Skill", Available: true},
-			}}
+			}
+			for i, minutes := range []int{12, 5, 870, 1500, 30, 660, 84, 276, 3600} {
+				items[i].SizeBytes = new(int64(150 + 173*i))
+				items[i].ModifiedAt = new(now.Add(-time.Duration(minutes) * time.Minute).Unix())
+			}
+			return fileResult{items: items}
 		}
 		dir := transport.Home()
 		if err := transport.ValidateHome(dir); err != nil {
@@ -115,7 +120,8 @@ func (f fileState) selected() fileRow {
 }
 func (f *fileState) rebuild() {
 	prior := f.selected()
-	field, grouping, filter := fileSorts[f.order], fileGroups[f.group], fileFilters[f.filter]
+	grouping, filter := fileGroups[f.group], fileFilters[f.filter]
+	field := activeSort(fileSorts[:], f.order, grouping)
 	q := strings.ToLower(strings.TrimSpace(f.search))
 	rows := make([]fileRow, 0, len(f.items))
 	for _, item := range f.items {
@@ -143,21 +149,34 @@ func (f *fileState) rebuild() {
 		rows = append(rows, fileRow{DeveloperFile: item, group: fileKey(item, grouping)})
 	}
 	f.count = len(rows)
-	// Reverse only the source order for Default. Pins lead in both directions.
-	if field == "default" && f.descending {
-		slices.Reverse(rows)
-	}
-	slices.SortStableFunc(rows, func(a, b fileRow) int {
-		if order := comparePins(a.Pinned, b.Pinned); order != 0 || field == "default" {
+	slices.SortFunc(rows, func(a, b fileRow) int {
+		if order := comparePins(a.Pinned, b.Pinned); order != 0 {
 			return order
 		}
 		if f.descending {
 			a, b = b, a
 		}
-		if order := compareText(fileKey(a.DeveloperFile, field), fileKey(b.DeveloperFile, field)); order != 0 {
-			return order
+		if field == "modified" || field == "size" {
+			left, right := a.ModifiedAt, b.ModifiedAt
+			if field == "size" {
+				left, right = a.SizeBytes, b.SizeBytes
+			}
+			if (left == nil) != (right == nil) {
+				// The swap above must not bring unavailable values to the front.
+				if (left == nil) == f.descending {
+					return -1
+				}
+				return 1
+			}
+			if left != nil && *left != *right {
+				return cmp.Compare(*left, *right)
+			}
+		} else if field != "name" {
+			if order := compareNames(fileKey(a.DeveloperFile, field), fileKey(b.DeveloperFile, field)); order != 0 {
+				return order
+			}
 		}
-		return cmp.Or(compareText(a.Name(), b.Name()), strings.Compare(a.Path, b.Path))
+		return cmp.Or(compareNames(a.Name(), b.Name()), strings.Compare(a.Path, b.Path))
 	})
 	if grouping == "none" {
 		f.rows = rows
@@ -170,7 +189,7 @@ func (f *fileState) rebuild() {
 			}
 			groups[r.group] = append(groups[r.group], r)
 		}
-		// As on Mac, use the leading file's sort value, then the heading.
+		// Only visible pins and the heading determine group order.
 		slices.SortFunc(ids, func(a, b string) int {
 			if order := comparePins(groups[a][0].Pinned, groups[b][0].Pinned); order != 0 {
 				return order
@@ -178,7 +197,7 @@ func (f *fileState) rebuild() {
 			if f.descending {
 				a, b = b, a
 			}
-			return cmp.Or(compareText(fileKey(groups[a][0].DeveloperFile, field), fileKey(groups[b][0].DeveloperFile, field)), compareText(a, b))
+			return compareNames(a, b)
 		})
 		f.rows = make([]fileRow, 0, len(rows)+len(ids))
 		for _, id := range ids {
@@ -225,7 +244,7 @@ func (m *state) fileKey(key string) tea.Cmd {
 	case "r":
 		return m.readFiles()
 	case "s":
-		f.order = (f.order + 1) % len(fileSorts)
+		f.order = nextSort(fileSorts[:], f.order, fileGroups[f.group])
 	case "S":
 		f.descending = !f.descending
 	case "F":
@@ -292,7 +311,7 @@ func fileAction(ctx context.Context, path, key string) tea.Cmd {
 
 func (m *state) fileLines() []string {
 	f, w := &m.files, m.w
-	order := fileSorts[f.order] + sortArrow(f.descending)
+	order := activeSort(fileSorts[:], f.order, fileGroups[f.group]) + sortArrow(f.descending)
 	status := ""
 	if f.busy {
 		status = "Checking…"
@@ -300,11 +319,19 @@ func (m *state) fileLines() []string {
 	base := fmt.Sprintf("Files · %s %d", filterLabel(fileFilters[f.filter]), f.count)
 	lines := []string{m.viewTop(base, fileGroups[f.group], f.search, order, status)}
 	name := min(28, (w-6)/3)
+	modified, size := 0, 0
+	if w >= 80 {
+		size = 10
+	}
+	if w >= 72 {
+		modified = 11
+		name = min(28, (w-6-modified-size)/3)
+	}
 	detail := "TOOL"
 	if fileFilters[f.filter] == "AI Tools" && fileGroups[f.group] == "tool" {
 		detail = "TYPE"
 	}
-	lines = append(lines, m.box(m.c("  "+pad("FILE", name)+pad(detail, 16)+"PATH", dim), w))
+	lines = append(lines, m.box(m.c("  "+pad("FILE", name)+pad(detail, 16)+pad("SIZE", size)+pad("MODIFIED", modified)+"PATH", dim), w))
 	n := max(1, m.h-9)
 	start := min(max(0, f.index-n/2), max(0, len(f.rows)-n))
 	for i := start; i < min(start+n, len(f.rows)); i++ {
@@ -341,7 +368,16 @@ func (m *state) fileLines() []string {
 			filename = "★ " + filename
 		}
 		cell := m.paint.style(mark, cyan, back, true) + m.paint.style(pad(model.Clean(filename), name-1)+" ", fg, back, i == f.index)
-		cell += m.paint.style(pad(source, 16), col, back, false) + m.paint.style(pad(model.Clean(r.Path), w-name-22), dim, back, false)
+		age := ""
+		if modified > 0 && r.ModifiedAt != nil {
+			age = project.Age(*r.ModifiedAt, m.now)
+		}
+		cell += m.paint.style(pad(source, 16), col, back, false)
+		amount := ""
+		if size > 0 && r.SizeBytes != nil {
+			amount = project.FormatSize(*r.SizeBytes)
+		}
+		cell += m.paint.style(pad(amount, size)+pad(age, modified)+pad(model.Clean(r.Path), w-name-22-modified-size), dim, back, false)
 		lines = append(lines, m.box(cell, w))
 	}
 	if len(f.rows) == 0 {
@@ -360,6 +396,17 @@ func (m *state) fileLines() []string {
 	lines = append(lines, m.bottom(w))
 	selected := f.selected()
 	info := selected.Path
+	if selected.SizeBytes != nil && size == 0 {
+		info = project.FormatSize(*selected.SizeBytes) + " · " + info
+	}
+	if selected.ModifiedAt != nil {
+		stamp := "Modified " + time.Unix(*selected.ModifiedAt, 0).In(m.now.Location()).Format("2006-01-02 15:04")
+		if width(info+stamp)+4 <= w {
+			info += " · " + stamp
+		} else if modified == 0 {
+			info = project.Age(*selected.ModifiedAt, m.now) + " · " + info
+		}
+	}
 	actions := " ↑↓ move  Enter edit  f Finder  y copy path"
 	if m.readOnly {
 		actions = " ↑↓ move  f Finder  y copy path"

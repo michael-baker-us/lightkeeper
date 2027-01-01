@@ -20,6 +20,8 @@ import SwiftUI
   @Published var projectError: String?
   @Published var gitDetails = [String: GitDetailState]()
   @Published var projectsUpdated: Date?
+  @Published var projectSizes = [String: ProjectSizeResult]()
+  @Published var measuringProject: String?
   @Published var navigation = WorkspaceNavigation()
   @Published var inspectionRequest: Listener.ID?
   @Published var snapshot: Snapshot?

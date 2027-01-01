@@ -22,6 +22,7 @@ struct GitStatus: Decodable {
   var missingUpstream: Bool?
   var latest: GitCommit?
   var remote: GitRemote?
+  var lastEdit: TimeInterval?
 
   static let refreshNeeded = GitStatus(upstream: "", ahead: 0, behind: 0, changed: 0, staged: 0,
     modified: 0, untracked: 0, conflicts: 0, error: "Refresh Git")

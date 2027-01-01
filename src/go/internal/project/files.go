@@ -14,12 +14,14 @@ import (
 // File references never include file contents. Preserve symlink paths so a
 // dotfile managed by a tool can change targets without losing its shortcut.
 type DeveloperFile struct {
-	Path      string `json:"path"`
-	Tool      string `json:"tool"`
-	Added     bool   `json:"added"`
-	Available bool   `json:"available"`
-	Pinned    bool   `json:"pinned"`
-	Kind      string `json:"kind,omitempty"`
+	Path       string `json:"path"`
+	Tool       string `json:"tool"`
+	Added      bool   `json:"added"`
+	Available  bool   `json:"available"`
+	Pinned     bool   `json:"pinned"`
+	Kind       string `json:"kind,omitempty"`
+	SizeBytes  *int64 `json:"sizeBytes,omitempty"`
+	ModifiedAt *int64 `json:"modifiedAt,omitempty"`
 }
 
 var addedFiles = pathList{"files.json", 1024}
@@ -141,6 +143,10 @@ func DeveloperFiles(dir string) ([]DeveloperFile, error) {
 		f.Available = err == nil && info.Mode().IsRegular()
 		if !f.Available && !f.Added {
 			return
+		}
+		if f.Available {
+			f.SizeBytes = new(info.Size())
+			f.ModifiedAt = new(info.ModTime().Unix())
 		}
 		f.Pinned = slices.Contains(pinned, f.Path)
 		if f.Available && f.Kind == "Skill" {

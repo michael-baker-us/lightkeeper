@@ -180,7 +180,8 @@ struct FileList: View {
   }
 
   private func options(_ groups: [FileSection]) -> some View {
-    GroupedViewOptions(column: $store.fileDisplay.column, ascending: $store.fileDisplay.ascending,
+    GroupedViewOptions(column: $store.fileDisplay.activeColumn, sortOptions: store.fileDisplay.sortOptions,
+      ascending: $store.fileDisplay.ascending,
       grouping: $store.fileDisplay.grouping, scope: scope,
       groupIDs: store.fileDisplay.grouping == .none ? [] : groups.map(\.id),
       help: "Group files by folder, tool or source")
@@ -213,6 +214,9 @@ struct FileList: View {
 
   private func row(_ file: DeveloperFile) -> some View {
     let editLabel = "Edit in " + (FileLibrary.editors.first?.name ?? "text editor")
+    let modified = file.modifiedDate
+    let bytes = file.sizeBytes.map { "\n\($0.formatted()) bytes" } ?? ""
+    let info = file.path + bytes + (modified.map { "\nModified " + $0.formatted() } ?? "")
     return HStack(spacing: 5) {
       Button { library.edit(file) } label: {
         HStack(spacing: 9) {
@@ -224,16 +228,23 @@ struct FileList: View {
                 .foregroundStyle(file.available ? (file.added ? PortStyle.unlimited.ink : Color.detail) : PortStyle.protected.ink)
                 .fixedSize()
             }
-            Text(verbatim: file.location).font(Panel.caption).foregroundStyle(Color.detail)
-              .truncationMode(.middle)
+            Text(verbatim: file.location).truncationMode(.middle)
+              .font(Panel.caption).foregroundStyle(Color.detail)
           }.frame(maxWidth: .infinity, alignment: .leading)
+          VStack(alignment: .trailing, spacing: 1) {
+            if let size = file.sizeBytes { Text(fileSizeLabel(size)).font(Panel.control) }
+            if let modified {
+              Text(modified.age(at: store.now))
+                .accessibilityLabel("Modified \(modified.formatted())")
+            }
+          }.font(Panel.caption).foregroundStyle(Color.detail).monospacedDigit().fixedSize()
           if file.available {
             Label(editLabel, systemImage: "pencil")
               .labelStyle(.iconOnly).font(Panel.icon).foregroundStyle(Color.brand)
           }
         }.frame(height: Panel.row + 2).contentShape(Rectangle())
       }.buttonStyle(FileButtonStyle()).disabled(!file.available || demo)
-        .help(demo ? "Editing is disabled in the demo" : file.available ? "\(editLabel) · \(file.path)" : file.path)
+        .help(demo ? "Editing is disabled in the demo" : file.available ? "\(editLabel) · \(info)" : info)
       Menu { actions(file) } label: {
         Image(systemName: "ellipsis").panelIcon().foregroundStyle(Color.detail)
       }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)

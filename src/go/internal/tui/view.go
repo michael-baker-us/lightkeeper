@@ -221,7 +221,7 @@ func (m *state) helpLines() []string {
 	switch m.tab {
 	case projectsTab:
 		title = "Projects"
-		keys = append(keys, " d Git details   h hidden   H hide/unhide", " r refresh   R rescan   Enter show ports", " f Finder   t Terminal   v VS Code")
+		keys = append(keys, " d Git details   h hidden   H hide/unhide", " r refresh   R rescan   Enter show ports", " f Finder  t Terminal  v VS Code  z size")
 	case filesTab:
 		title = "Files"
 		keys = append(keys, " r refresh   f Finder   y copy path", " lightkeeper files add|remove PATH", " lightkeeper files templates · create ID")

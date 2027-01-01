@@ -14,6 +14,18 @@ import (
 	"lightkeeper/internal/transport"
 )
 
+func projectSize(ctx context.Context, path string, jsonMode bool) int {
+	size, err := project.MeasureFolder(ctx, path)
+	if err != nil {
+		return fail(1, err.Error())
+	}
+	if jsonMode {
+		return encode(size)
+	}
+	fmt.Println(size)
+	return 0
+}
+
 func projectPreference(args []string) int {
 	if len(args) > 2 || len(args) == 2 && args[1] == "" {
 		return fail(2, usage)

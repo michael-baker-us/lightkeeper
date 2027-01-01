@@ -1,11 +1,11 @@
  ◐ LIGHTKEEPER   6 ports · 3 scheduled       DEMO  16:00:00
 ╭─ Ports · All ──────────────────────────── 1–4/6 · port↑ ─╮
-│   PORT   OWNER       now   30     60    90m  STOPS       │
+│   PORT   OWNER       UPTIME  now        90m  STOPS       │
 │ ──────────────────────────────────────────────────────── │
-│   :3000  Postie      ━━━━━━━━━━●┄┄┄┄┄┄┄┄┄┄┄  42m left    │
-│ › :5173  Snowshift   ━━━━●┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  18m left    │
-│   :5174  Gridlock    ━━━━━━━━━━━━━━━━━●┄┄┄┄  17:14       │
-│   :5432  PostgreSQL  ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄◇  Protected   │
+│   :3000  Postie      1h 18m  ━━━━━━●┄┄┄┄┄┄┄  42m left    │
+│ › :5173  Snowshift   23m     ━━━●┄┄┄┄┄┄┄┄┄┄  18m left    │
+│   :5174  Gridlock    2h 10m  ━━━━━━━━━━━●┄┄  17:14       │
+│   :5432  PostgreSQL  6h 18m  ┄┄┄┄┄┄┄┄┄┄┄┄┄◇  Protected   │
 ╰──────────────────────────────────────────────────────────╯
 ╭─ Snowshift :5173 ────────────────────────────── 342 MiB ─╮
 │ Branch  feat/hollow-crown                                │

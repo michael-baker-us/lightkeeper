@@ -102,7 +102,11 @@ func (m *state) panels(budget int) []string {
 		title += " · * Network"
 	}
 	if budget < 7 {
-		return []string{m.c(" "+title+" · "+t.Memory()+" · "+t.Limit(m.now), mint)}
+		line := title + " · " + t.Memory() + " · " + t.Limit(m.now)
+		if t.Started != nil && width(line)+width(t.ShortUptime(m.now))+7 <= m.w {
+			line += " · Up " + t.ShortUptime(m.now)
+		}
+		return []string{m.c(" "+line, mint)}
 	}
 	w := m.w
 	if w >= 75 && m.mode != "detail" {
@@ -134,11 +138,14 @@ func (m *state) panels(budget int) []string {
 	} else {
 		add("Exec", exec, fg)
 	}
-	up := t.Uptime(m.now)
-	if t.Started != nil && m.now.Sub(*t.Started) >= time.Minute {
-		up = strings.TrimSuffix(m.now.Sub(*t.Started).Truncate(time.Minute).String(), "0s")
+	pid := fmt.Sprintf("%d   Up %s", t.PID, t.ShortUptime(m.now))
+	if m.mode == "detail" && t.Started != nil {
+		start := "   Started " + t.Started.In(m.now.Location()).Format("2006-01-02 15:04:05")
+		if width(pid+start) <= w-12 {
+			pid += start
+		}
 	}
-	add("PID", fmt.Sprintf("%d   Up %s", t.PID, up), fg)
+	add("PID", pid, fg)
 	add("Stops", t.Limit(m.now), m.tone(t))
 	if m.mode == "detail" {
 		add("Ports", t.Scope(), mint)

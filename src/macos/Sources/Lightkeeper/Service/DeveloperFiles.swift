@@ -7,6 +7,9 @@ struct DeveloperFile: Identifiable, Decodable {
   let available: Bool
   var pinned: Bool?
   var kind: String?
+  var modifiedAt: TimeInterval?
+  var sizeBytes: Int64?
+  var modifiedDate: Date? { modifiedAt.map(Date.init(timeIntervalSince1970:)) }
   var isPinned: Bool { pinned == true }
 
   var id: String { path }

@@ -14,7 +14,7 @@ import (
 
 func stack() *state {
 	d := demo.Stack()
-	m := &state{sim: d, w: 80, h: 24}
+	m := &state{sim: d, work: newWorkspaceState(), w: 80, h: 24}
 	m.accept(d.S, "DEMO")
 	m.selectRow("demo-snowshift/5173")
 	return m

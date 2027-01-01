@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"text/tabwriter"
+	"time"
 
 	"lightkeeper/internal/project"
 	"lightkeeper/internal/transport"
@@ -96,7 +97,7 @@ func files(args []string, jsonMode bool) int {
 		return 0
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 1, 3, ' ', 0)
-	fmt.Fprintln(w, "SOURCE\tFILE\tTYPE\tPATH")
+	fmt.Fprintln(w, "SOURCE\tFILE\tTYPE\tSIZE\tMODIFIED\tPATH")
 	for _, file := range items {
 		label := file.Tool
 		if file.Added && file.Tool == "" {
@@ -112,7 +113,15 @@ func files(args []string, jsonMode bool) int {
 		if kind == "" {
 			kind = "Config"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", label, file.Name(), kind, file.Path)
+		modified := "—"
+		if file.ModifiedAt != nil {
+			modified = time.Unix(*file.ModifiedAt, 0).Format("2006-01-02 15:04")
+		}
+		size := "—"
+		if file.SizeBytes != nil {
+			size = project.FormatSize(*file.SizeBytes)
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", label, file.Name(), kind, size, modified, file.Path)
 	}
 	if err := w.Flush(); err != nil {
 		return fail(1, err.Error())

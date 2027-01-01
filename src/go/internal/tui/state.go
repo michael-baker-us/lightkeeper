@@ -65,8 +65,8 @@ func Run(ctx context.Context, sim *demo.Demo, read Read, write Write, opts Optio
 	m := &state{
 		ctx: ctx, sim: sim, read: read, write: write, paint: colors(),
 		grouped: opts.Grouped, fullProcess: opts.FullProcess, readOnly: opts.ReadOnly,
-		hideProtected: opts.HideProtected,
-		status:        "SCANNING", now: time.Now(), last: time.Now(),
+		hideProtected: opts.HideProtected, work: newWorkspaceState(),
+		status: "SCANNING", now: time.Now(), last: time.Now(),
 	}
 	if sim != nil {
 		m.accept(sim.S, "DEMO")
@@ -332,6 +332,17 @@ func (m *state) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.files.err = ""
 			m.files.items = v.items
 			m.files.rebuild()
+		}
+	case sizeResult:
+		m.work.measuring = ""
+		if m.work.sizes == nil {
+			m.work.sizes = make(map[string]string)
+		}
+		if v.err != nil {
+			m.work.sizes[v.path] = "unavailable"
+			m.feedback(model.Clean(v.err.Error()))
+		} else {
+			m.work.sizes[v.path] = v.size.String()
 		}
 	case gitInspectionResult:
 		if m.work.inspection == v.target {

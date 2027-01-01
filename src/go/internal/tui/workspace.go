@@ -17,6 +17,8 @@ import (
 
 type workspaceState struct {
 	inspection    *gitInspection
+	measuring     string
+	sizes         map[string]string
 	index, count  int
 	incomplete    bool
 	query         string
@@ -31,6 +33,35 @@ type workspaceState struct {
 	updated       time.Time
 	err           string
 }
+
+func newWorkspaceState() workspaceState {
+	return workspaceState{view: projectView{
+		order: slices.Index(projectSorts[:], "changes"), descending: true,
+	}}
+}
+
+type sizeResult struct {
+	path string
+	size project.FolderSize
+	err  error
+}
+
+func (m *state) measureProject(path string) tea.Cmd {
+	if m.work.measuring != "" {
+		m.feedback("Already measuring a project")
+		return nil
+	}
+	m.work.measuring = path
+	ctx, demo := m.ctx, m.sim != nil
+	return func() tea.Msg {
+		if demo {
+			return sizeResult{path: path, size: project.FolderSize{Bytes: 273000000, Files: 3246}}
+		}
+		size, err := project.MeasureFolder(ctx, path)
+		return sizeResult{path, size, err}
+	}
+}
+
 type projectChangeResult struct{ err error }
 type workspaceResult struct {
 	workspace project.Workspace
@@ -77,6 +108,11 @@ func (m *state) workspaceKey(key string) tea.Cmd {
 		return nil
 	}
 	switch key {
+	case "z":
+		if work.index < len(items) && !items[work.index].header() {
+			return m.measureProject(items[work.index].Path)
+		}
+		m.feedback("Select a project to measure its folder")
 	case "d":
 		if !work.busy && work.index < len(items) && checked(items[work.index].Git) {
 			return m.inspectProject(items[work.index].Project)
@@ -93,7 +129,7 @@ func (m *state) workspaceKey(key string) tea.Cmd {
 	case "s", "S", "g":
 		switch key {
 		case "s":
-			work.view.order = (work.view.order + 1) % len(projectSorts)
+			work.view.order = nextSort(projectSorts[:], work.view.order, projectGroups[work.view.group])
 		case "S":
 			work.view.descending = !work.view.descending
 		case "g":
@@ -273,16 +309,20 @@ func (m *state) workspaceLines() []string {
 	}
 	items := work.rows
 	filter := projectFilters[work.view.filter]
-	order := projectSorts[work.view.order] + sortArrow(work.view.descending)
-	base := fmt.Sprintf("Projects · %s %d", filterLabel(filter), work.count)
 	group := projectGroups[work.view.group]
+	order := activeSort(projectSorts[:], work.view.order, group)
+	if order == runningFirst && work.view.descending {
+		order = "idle first"
+	}
+	order += sortArrow(work.view.descending)
+	base := fmt.Sprintf("Projects · %s %d", filterLabel(filter), work.count)
 	status := ""
 	if work.busy {
 		status = "Checking…"
 	} else if filter == "Changed" && work.incomplete {
 		status = "Checks incomplete"
 	} else if !work.updated.IsZero() && width(base+work.view.query+group+order)+37 <= w {
-		order += "  updated " + work.updated.Format("15:04:05")
+		order += "  checked " + work.updated.Format("15:04:05")
 	}
 	lines := []string{m.viewTop(base, group, work.view.query, order, status)}
 	name := min(26, (w-6)/3)
@@ -290,8 +330,14 @@ func (m *state) workspaceLines() []string {
 	if w < 70 {
 		branch = 0
 	}
-	column := w - 6 - name - branch - 15
-	lines = append(lines, m.box(m.c("  "+pad("PROJECT", name)+pad("BRANCH", branch)+pad("STATUS", 15)+"PORTS", dim), w))
+	activity := 0
+	if w >= 80 {
+		activity = 15
+		name = min(26, (w-6-activity)/3)
+		branch = min(29, (w-6-activity)/4)
+	}
+	column := w - 6 - name - branch - 15 - activity
+	lines = append(lines, m.box(m.c("  "+pad("PROJECT", name)+pad("BRANCH", branch)+pad("STATUS", 15)+pad("ACTIVITY", activity)+"PORTS", dim), w))
 	n := max(1, m.h-11)
 	start := min(max(0, work.index-n/2), max(0, len(items)-n))
 	for i := start; i < min(len(items), start+n); i++ {
@@ -313,7 +359,13 @@ func (m *state) workspaceLines() []string {
 			continue
 		}
 		label, col := "Local folder", dim
+		stamp := ""
 		if g := p.Git; g != nil {
+			if g.LastEdit != nil && (projectSorts[work.view.order] != "last activity" || g.Latest == nil) {
+				stamp = "Edited " + project.Age(*g.LastEdit, m.now)
+			} else if g.Latest != nil {
+				stamp = "Commit " + g.Latest.Age(m.now)
+			}
 			label, col = g.Summary(), mint
 			if g.Changed > 0 {
 				col = gold
@@ -337,7 +389,7 @@ func (m *state) workspaceLines() []string {
 			}
 			return m.paint.style(pad(v, width-1)+" ", color, back, i == work.index)
 		}
-		lines = append(lines, m.box(m.paint.style(mark, cyan, back, true)+cell(p.Name, fg, name)+cell(p.Branch, purple, branch)+cell(label, col, 15)+cell(p.PortList(), cyan, column), w))
+		lines = append(lines, m.box(m.paint.style(mark, cyan, back, true)+cell(p.Name, fg, name)+cell(p.Branch, purple, branch)+cell(label, col, 15)+cell(stamp, dim, activity)+cell(p.PortList(), cyan, column), w))
 	}
 	if len(items) == 0 {
 		label := "No projects · use lightkeeper pin PATH"
@@ -368,7 +420,15 @@ func (m *state) workspaceLines() []string {
 		lines = append(lines, m.c(" "+items[work.index].title(), fg), m.c(" ← collapse  → expand", dim))
 	} else if work.index < len(items) {
 		p := items[work.index]
-		lines = append(lines, m.c(" "+p.Path, fg))
+		path := p.Path
+		size := work.sizes[p.Path]
+		if work.measuring == p.Path {
+			size = "Measuring…"
+		}
+		if size != "" {
+			path = "Size " + size + " · " + path
+		}
+		lines = append(lines, m.c(" "+path, fg))
 		unit := "processes"
 		if p.Processes == 1 {
 			unit = "process"
@@ -376,6 +436,14 @@ func (m *state) workspaceLines() []string {
 		info := fmt.Sprintf("%d %s · %s", p.Processes, unit, p.Memory())
 		if p.Branch != "" {
 			info = p.Branch + " · " + info
+		}
+		if p.Git != nil && p.Git.LastEdit != nil {
+			stamp := "Edited " + time.Unix(*p.Git.LastEdit, 0).In(m.now.Location()).Format("2006-01-02 15:04")
+			if width(info+stamp)+4 <= w {
+				info += " · " + stamp
+			} else if activity == 0 {
+				info = "Edited " + project.Age(*p.Git.LastEdit, m.now) + " · " + info
+			}
 		}
 		lines = append(lines, m.c(" "+info, dim))
 		if g := p.Git; g != nil && m.h >= 11 {
@@ -454,6 +522,9 @@ func (m *state) workspaceLines() []string {
 	}
 	if m.readOnly {
 		commands = " ↑↓ move  Enter open  r refresh  R rescan"
+	}
+	if work.index < len(items) && !items[work.index].header() && width(commands)+8 <= w {
+		commands += "  z size"
 	}
 	if width(" h "+toggle+"  "+back) > w {
 		back = "Tab files  ? help  q quit"

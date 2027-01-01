@@ -5,7 +5,8 @@ struct ProjectViewOptions: View {
   let groups: [ProjectSection]
 
   var body: some View {
-    GroupedViewOptions(column: $store.projectDisplay.column, ascending: $store.projectDisplay.ascending,
+    GroupedViewOptions(column: $store.projectDisplay.activeColumn, sortOptions: store.projectDisplay.sortOptions,
+      ascending: $store.projectDisplay.ascending,
       grouping: $store.projectDisplay.grouping, scope: .projects(store.projectDisplay.grouping),
       groupIDs: store.projectDisplay.grouping == .none ? [] : groups.map(\.id),
       help: "Group projects by folder, activity, branch or Git status")

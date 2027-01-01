@@ -10,7 +10,9 @@ import (
 	"lightkeeper/internal/project"
 )
 
-var projectSorts = [...]string{"priority", "name", "folder", "branch", "ports", "memory", "changes", "last activity"}
+const runningFirst = "running first"
+
+var projectSorts = [...]string{runningFirst, "name", "folder", "branch", "ports", "memory", "changes", "last activity"}
 var projectGroups = [...]string{"folder", "activity", "branch", "Git status", "none"}
 var projectFilters = [...]string{"All", "Running", "Changed", "Pinned"}
 var gitGroups = [...]string{"Conflicts", "Changed", "Clean", "Not checked", "Unavailable", "Local folders"}
@@ -122,11 +124,41 @@ func compareText(a, b string) int {
 	return cmp.Or(strings.Compare(strings.ToLower(a), strings.ToLower(b)), strings.Compare(a, b))
 }
 
+// Compare digit runs by value so kit2 precedes kit10, as in the Mac lists.
+// Comparing significant digits avoids overflow on long numeric filenames.
+func compareNames(a, b string) int {
+	digit := func(c byte) bool { return c >= '0' && c <= '9' }
+	number := func(s string) (string, string) {
+		i := 0
+		for i < len(s) && digit(s[i]) {
+			i++
+		}
+		return strings.TrimLeft(s[:i], "0"), s[i:]
+	}
+	x, y := strings.ToLower(a), strings.ToLower(b)
+	for len(x) > 0 && len(y) > 0 {
+		if digit(x[0]) && digit(y[0]) {
+			var left, right string
+			left, x = number(x)
+			right, y = number(y)
+			if order := cmp.Or(cmp.Compare(len(left), len(right)), strings.Compare(left, right)); order != 0 {
+				return order
+			}
+			continue
+		}
+		if x[0] != y[0] {
+			return cmp.Compare(x[0], y[0])
+		}
+		x, y = x[1:], y[1:]
+	}
+	return cmp.Or(cmp.Compare(len(x), len(y)), cmp.Compare(len(a), len(b)), strings.Compare(a, b))
+}
+
 func (v projectView) compare(a, b workspaceRow) int {
 	if order := comparePins(a.Pinned, b.Pinned); order != 0 {
 		return order
 	}
-	field := projectSorts[v.order]
+	field := activeSort(projectSorts[:], v.order, projectGroups[v.group])
 	if field == "last activity" && hasActivity(a.Git) != hasActivity(b.Git) {
 		if hasActivity(a.Git) {
 			return -1
@@ -156,7 +188,7 @@ func (v projectView) compare(a, b workspaceRow) int {
 	}
 	order := 0
 	switch field {
-	case "priority":
+	case runningFirst:
 		if len(a.Ports) == 0 && len(b.Ports) > 0 {
 			return 1
 		}
@@ -164,9 +196,9 @@ func (v projectView) compare(a, b workspaceRow) int {
 			return -1
 		}
 	case "folder":
-		order = compareText(filepath.Dir(a.Path), filepath.Dir(b.Path))
+		order = compareNames(filepath.Dir(a.Path), filepath.Dir(b.Path))
 	case "branch":
-		order = compareText(a.Branch, b.Branch)
+		order = compareNames(a.Branch, b.Branch)
 	case "ports":
 		order = cmp.Compare(len(a.Ports), len(b.Ports))
 	case "last activity":
@@ -185,7 +217,7 @@ func (v projectView) compare(a, b workspaceRow) int {
 	if order != 0 {
 		return order
 	}
-	return cmp.Or(compareText(a.Name, b.Name), strings.Compare(a.Path, b.Path))
+	return cmp.Or(compareNames(a.Name, b.Name), strings.Compare(a.Path, b.Path))
 }
 
 // Rebuild only after a new snapshot or user action, never on a clock tick.
@@ -210,8 +242,7 @@ func (w *workspaceState) rebuild() {
 		w.rows = rows
 		return
 	}
-	// A section follows the first project for an explicit sort. Priority
-	// uses the domain order for Git status and activity, like the Mac views.
+	// Keep headings independent of the row sort, including when collapsed.
 	groups := make(map[string][]workspaceRow)
 	var ids []string
 	for _, row := range rows {
@@ -220,32 +251,30 @@ func (w *workspaceState) rebuild() {
 		}
 		groups[row.group] = append(groups[row.group], row)
 	}
-	if v.order == 0 {
-		slices.SortFunc(ids, func(a, b string) int {
-			if order := comparePins(groups[a][0].Pinned, groups[b][0].Pinned); order != 0 {
-				return order
-			}
-			if a == b {
-				return 0
-			}
-			if a == "" {
-				return 1
-			}
-			if b == "" {
-				return -1
-			}
-			if v.descending {
-				a, b = b, a
-			}
-			switch projectGroups[v.group] {
-			case "Git status":
-				return cmp.Compare(slices.Index(gitGroups[:], a), slices.Index(gitGroups[:], b))
-			case "activity":
-				return strings.Compare(b, a)
-			}
-			return compareText(a, b)
-		})
-	}
+	slices.SortFunc(ids, func(a, b string) int {
+		if order := comparePins(groups[a][0].Pinned, groups[b][0].Pinned); order != 0 {
+			return order
+		}
+		if a == b {
+			return 0
+		}
+		if a == "" {
+			return 1
+		}
+		if b == "" {
+			return -1
+		}
+		if v.descending {
+			a, b = b, a
+		}
+		switch projectGroups[v.group] {
+		case "Git status":
+			return cmp.Compare(slices.Index(gitGroups[:], a), slices.Index(gitGroups[:], b))
+		case "activity":
+			return strings.Compare(b, a)
+		}
+		return compareNames(a, b)
+	})
 	w.rows = make([]workspaceRow, 0, len(rows)+len(ids))
 	for _, key := range ids {
 		header := workspaceRow{group: key, count: len(groups[key])}

@@ -29,12 +29,16 @@ extension Project {
 }
 
 enum ProjectSort: String, CaseIterable {
-  case priority = "Priority", name = "Name", folder = "Folder", branch = "Branch"
+  case runningFirst = "Running first", name = "Name", folder = "Folder", branch = "Branch"
   case ports = "Ports", memory = "Memory", changes = "Changes", activity = "Last activity"
+
+  func title(ascending: Bool) -> String {
+    self == .runningFirst && !ascending ? "Idle first" : rawValue
+  }
 
   private func before(_ a: Project, _ b: Project) -> Bool {
     switch self {
-    case .priority:
+    case .runningFirst:
       if a.ports.isEmpty != b.ports.isEmpty { return !a.ports.isEmpty }
     case .name: break
     case .folder:
@@ -74,6 +78,16 @@ enum ProjectSort: String, CaseIterable {
 enum ProjectGrouping: String, CaseIterable {
   case none = "None", folder = "Folder", activity = "Activity", branch = "Branch", gitStatus = "Git status"
 
+  // This value is constant for every row in a group.
+  var redundantSort: ProjectSort? {
+    switch self {
+    case .folder: return .folder
+    case .branch: return .branch
+    case .activity: return .runningFirst
+    case .none, .gitStatus: return nil
+    }
+  }
+
   func key(_ project: Project) -> String {
     switch self {
     case .none: return ""
@@ -93,21 +107,29 @@ struct ProjectSection: Identifiable {
 }
 
 struct ProjectDisplay: Equatable {
-  var column = ProjectSort.priority
-  var ascending = true
+  var column = ProjectSort.changes
+  var ascending = false
   var grouping = ProjectGrouping.folder
 
+  var sortOptions: [ProjectSort] {
+    ProjectSort.allCases.filter { $0 != grouping.redundantSort }
+  }
+
+  // Keep the user's preference when a grouping temporarily makes it redundant.
+  var activeColumn: ProjectSort {
+    get { column == grouping.redundantSort ? .name : column }
+    set { column = newValue }
+  }
+
   func sections(_ projects: [Project]) -> [ProjectSection] {
-    let sorted = projects.sorted { column.precedes($0, $1, ascending: ascending) }
+    let field = activeColumn
+    let sorted = projects.sorted { field.precedes($0, $1, ascending: ascending) }
     if grouping == .none { return [ProjectSection(id: "", title: "", items: sorted)] }
     let groups = Dictionary(grouping: sorted, by: grouping.key)
-    // Rows are already pinned first, so the first visible row tells us
-    // whether the group contains a pin, even when collapsed.
+    // Sort headings independently so changing a project's status cannot reorder folders.
     let keys = groups.keys.sorted { a, b in
-      if let first = groups[a]?.first, let second = groups[b]?.first {
-        if first.pinned != second.pinned { return first.pinned }
-        if column != .priority { return column.precedes(first, second, ascending: ascending) }
-      }
+      let pinned = groups[a]?.first?.pinned == true
+      if pinned != (groups[b]?.first?.pinned == true) { return pinned }
       if a.isEmpty || b.isEmpty { return !a.isEmpty }
       let (left, right) = ascending ? (a, b) : (b, a)
       if grouping == .gitStatus {

@@ -176,7 +176,34 @@ func (t Target) Uptime(now time.Time) string {
 	if t.Started == nil {
 		return "—"
 	}
-	return now.Sub(*t.Started).Truncate(time.Second).String()
+	return max(0, now.Sub(*t.Started)).Truncate(time.Second).String()
+}
+
+// ShortUptime fits seven cells. Listeners in the same process share a start time.
+func (t Target) ShortUptime(now time.Time) string {
+	if t.Started == nil {
+		return "—"
+	}
+	seconds := max(0, int(now.Sub(*t.Started)/time.Second))
+	minutes := seconds / 60
+	hours := minutes / 60
+	days := hours / 24
+	switch {
+	case days > 0:
+		if days >= 100 || hours%24 == 0 {
+			return fmt.Sprintf("%dd", days)
+		}
+		return fmt.Sprintf("%dd %dh", days, hours%24)
+	case hours > 0:
+		if minutes%60 == 0 {
+			return fmt.Sprintf("%dh", hours)
+		}
+		return fmt.Sprintf("%dh %dm", hours, minutes%60)
+	case minutes > 0:
+		return fmt.Sprintf("%dm", minutes)
+	default:
+		return fmt.Sprintf("%ds", seconds)
+	}
 }
 
 // WithoutProtected leaves the source intact so a view can restore hidden rows.

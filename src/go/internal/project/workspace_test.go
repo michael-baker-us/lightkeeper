@@ -2,10 +2,12 @@ package project
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"lightkeeper/internal/demo"
 	"lightkeeper/internal/model"
@@ -52,6 +54,55 @@ func TestSummaryCountsUntrackedFilesInsideDirectories(t *testing.T) {
 	if summary.Error != "" || summary.Changed != 2 || summary.Untracked != 2 ||
 		summary.Changed != len(details.Files) || summary.Untracked != details.Status.Untracked {
 		t.Fatalf("summary %+v, files %+v", summary, details.Files)
+	}
+}
+
+func TestLastEditUsesOnlyChangedRegularFiles(t *testing.T) {
+	setGitTestHome(t, t.TempDir())
+	root := t.TempDir()
+	ctx := context.Background()
+	if _, err := git(ctx, root, "init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name string, seconds int64) {
+		t.Helper()
+		path := filepath.Join(root, name)
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		at := time.Unix(seconds, 0)
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a", 200)
+	write("b", 100)
+	if err := os.Symlink(filepath.Join(root, "a"), filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), filepath.Join(root, "outside")); err != nil {
+		t.Fatal(err)
+	}
+	d, err := ReadDetails(ctx, root)
+	if err != nil || d.Status.LastEdit == nil || *d.Status.LastEdit != 200 || len(d.Files) != 4 {
+		t.Fatal(err, d)
+	}
+	for _, f := range d.Files {
+		if (f.Path == "link" || f.Path == "outside") && f.ModifiedAt != nil {
+			t.Fatal(f)
+		}
+	}
+	write("b", 300)
+	if s, _ := inspectGit(ctx, root); s.LastEdit == nil || *s.LastEdit != 300 {
+		t.Fatal("refresh did not pick up a newer edit", s)
+	}
+	for i := 4; i <= editLimit; i++ {
+		write(fmt.Sprintf("extra-%d", i), 400)
+	}
+	s, _ := inspectGit(ctx, root)
+	d, err = ReadDetails(ctx, root)
+	if err != nil || s.Changed != editLimit+1 || s.LastEdit != nil || d.Status.LastEdit != nil || len(d.Files) != s.Changed {
+		t.Fatal("large changes must retain counts and all paths without reporting a partial edit time", err, s)
 	}
 }
 

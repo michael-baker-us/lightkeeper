@@ -132,7 +132,7 @@ func axis(n int) string {
 	a := []byte(space(n))
 	copy(a, "now")
 	copy(a[n-3:], "90m")
-	if n >= 17 {
+	if n >= 15 {
 		for j := 1; j <= 2; j++ {
 			copy(a[int(math.Round(float64(n-1)*float64(j)/3))-1:], strconv.Itoa(j*30))
 		}
@@ -218,7 +218,7 @@ func (m *state) visibleRows(n, proc int) (int, int) {
 	return start, end
 }
 
-type tableColumns struct{ process, memory, owner, timeline int }
+type tableColumns struct{ process, memory, owner, uptime, timeline int }
 
 func (m *state) columns() tableColumns {
 	w := m.w
@@ -237,6 +237,11 @@ func (m *state) columns() tableColumns {
 		name = 22
 	}
 	track := w - 4 - 2 - 7 - name - proc - ram - 2 - 11
+	uptime := 0
+	if w >= 60 {
+		uptime = 8
+		track -= uptime
+	}
 	if track < 8 {
 		name -= 8 - track
 		track = 8
@@ -256,7 +261,7 @@ func (m *state) columns() tableColumns {
 			proc = next
 		}
 	}
-	return tableColumns{proc, ram, name, track}
+	return tableColumns{proc, ram, name, uptime, track}
 }
 
 func (m *state) table(n int, cols tableColumns) []string {
@@ -275,7 +280,7 @@ func (m *state) table(n int, cols tableColumns) []string {
 		order = fmt.Sprintf("%d–%d/%d · %s", start+1, end, len(m.rows), order)
 	}
 	header := m.viewTop("Ports · "+filterLabel(portFilters[m.filterIndex]), group, query, order, "")
-	lines := []string{header, m.box(m.c("  "+pad("PORT", 7)+pad("OWNER", name)+pad("PROCESS", proc)+pad("RSS", ram)+axis(track)+"  STOPS", dim), w), m.box(m.c(strings.Repeat("─", w-4), line), w)}
+	lines := []string{header, m.box(m.c("  "+pad("PORT", 7)+pad("OWNER", name)+pad("PROCESS", proc)+pad("RSS", ram)+pad("UPTIME", cols.uptime)+axis(track)+"  STOPS", dim), w), m.box(m.c(strings.Repeat("─", w-4), line), w)}
 	for i := start; i < end; i++ {
 		t := m.rows[i]
 		back, mark, prefix := bg, " ", " "
@@ -347,7 +352,11 @@ func (m *state) table(n int, cols tableColumns) []string {
 			}
 			identity = cell(port, m.tone(t), 7) + cell(t.Owner, fg, name) + cell(process, "#ADC1E2", proc)
 		}
-		row := m.paint.style(mark+prefix, cyan, back, active) + identity + cell(strings.Replace(t.Memory(), " MiB", "M", 1), dim, ram) + status
+		uptime := ""
+		if cols.uptime > 0 && t.Group == nil {
+			uptime = t.ShortUptime(m.now)
+		}
+		row := m.paint.style(mark+prefix, cyan, back, active) + identity + cell(strings.Replace(t.Memory(), " MiB", "M", 1), dim, ram) + cell(uptime, dim, cols.uptime) + status
 		border := m.c("│", line)
 		margin := m.paint.style(" ", fg, back, false)
 		lines = append(lines, border+margin+row+margin+border)

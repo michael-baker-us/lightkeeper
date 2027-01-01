@@ -35,6 +35,17 @@ final class LightkeeperTests: XCTestCase {
     return s
   }
 
+  @MainActor func testProcessUptime() {
+    XCTAssertEqual(ProcessUptime.label(-1), "0s")
+    XCTAssertEqual(ProcessUptime.label(59.9), "59s")
+    XCTAssertEqual(ProcessUptime.label(60), "1m")
+    XCTAssertEqual(ProcessUptime.label(3600), "1h")
+    XCTAssertEqual(ProcessUptime.label(4680), "1h 18m")
+    XCTAssertEqual(ProcessUptime.label(86_400), "1d")
+    XCTAssertEqual(ProcessUptime.label(185_000), "2d 3h")
+    XCTAssertEqual(ProcessUptime.label(105 * 86_400 + 3600), "105d")
+  }
+
   func testProtectedAppGrouping() throws {
     var s = try protectedAppSnapshot()
     let options = DisplayOptions()
@@ -108,7 +119,8 @@ final class LightkeeperTests: XCTestCase {
           latest: GitCommit(hash: "a82f31c", subject: changed ? "Improve project discovery" : "Update build settings",
             author: "Casey Lee", timestamp: s.capturedAt.timeIntervalSince1970 - (changed ? 7200 : 86400)),
           remote: GitRemote(name: "origin", destination: "https://github.com/demo/repo.git",
-            web: "https://github.com/demo/repo", canFetch: true)), ports: target.ports,
+            web: "https://github.com/demo/repo", canFetch: true),
+          lastEdit: changed ? s.capturedAt.timeIntervalSince1970 - 720 : nil), ports: target.ports,
         processes: 1, rssBytes: target.rssBytes)
     }
   }
@@ -139,7 +151,10 @@ final class LightkeeperTests: XCTestCase {
     func sorted(_ column: ProjectSort, _ ascending: Bool = true) -> [String] {
       ProjectDisplay(column: column, ascending: ascending, grouping: .none).sections(projects).flatMap(\.items).map(\.path)
     }
-    XCTAssertEqual(sorted(.priority), [c.path, a.path, b.path])
+    XCTAssertEqual(sorted(.runningFirst), [c.path, a.path, b.path])
+    let idle = project("/a/team/docs", "main", [], nil)
+    XCTAssertTrue(ProjectSort.runningFirst.precedes(a, idle, ascending: true))
+    XCTAssertTrue(ProjectSort.runningFirst.precedes(idle, a, ascending: false))
     XCTAssertEqual(sorted(.name, false), [c.path, b.path, a.path])
     XCTAssertEqual(sorted(.folder), [c.path, a.path, b.path])
     XCTAssertEqual(sorted(.branch, false), [c.path, a.path, b.path])
@@ -153,6 +168,17 @@ final class LightkeeperTests: XCTestCase {
     let byMemory = ProjectDisplay(column: .memory, ascending: false, grouping: .folder)
     XCTAssertEqual(byMemory.sections(projects).map(\.id), ["/a/team", "/b/team"])
     XCTAssertEqual(ProjectDisplay(grouping: .activity).sections(projects).map(\.title), ["Idle", "Running"])
+    let mixed = [project("/kit10/api", "", [3000], nil), project("/kit2/web", "", [5173, 5174], nil),
+      project("/kit2/worker", "", [], nil)]
+    var view = ProjectDisplay(column: .name, ascending: true, grouping: .folder)
+    XCTAssertEqual(view.sections(mixed).map(\.id), ["/kit2", "/kit10"])
+    XCTAssertEqual(view.sections(mixed).first?.items.map(\.name), ["web", "worker"])
+    view.column = .ports
+    XCTAssertEqual(view.sections(mixed).map(\.id), ["/kit2", "/kit10"])
+    XCTAssertEqual(view.sections(mixed).first?.items.map(\.name), ["worker", "web"])
+    view.ascending = false
+    XCTAssertEqual(view.sections(mixed).map(\.id), ["/kit10", "/kit2"])
+    XCTAssertEqual(view.sections(mixed).last?.items.map(\.name), ["web", "worker"])
     XCTAssertEqual(ProjectDisplay(grouping: .branch).sections(projects).map(\.title), ["dev", "main", "No branch"])
   }
 
@@ -242,17 +268,55 @@ final class LightkeeperTests: XCTestCase {
     XCTAssertEqual(files[1].source, "Added")
   }
 
+  @MainActor func testSizeMetadata() throws {
+    let store = Store(preview: try Snapshot.example())
+    XCTAssertTrue(store.projectSizes.isEmpty)
+    store.measureFolder("/demo/repo")
+    guard case .measured(let size) = store.projectSizes["/demo/repo"] else {
+      return XCTFail("Expected demo size")
+    }
+    XCTAssertEqual(size.files, 3246)
+    XCTAssertFalse(size.partial)
+    XCTAssertNil(store.measuringProject)
+    XCTAssertEqual(fileSizeLabel(0), "0 B")
+    XCTAssertEqual(fileSizeLabel(273_000_000), "273 MB")
+    XCTAssertTrue(FolderSize(bytes: 17, files: 1, partial: true).label.contains("1 file · partial"))
+    let json = #"[{"path":"/a","tool":"Git","added":false,"available":true,"sizeBytes":2000},{"path":"/b","tool":"Git","added":false,"available":true,"sizeBytes":0},{"path":"/c","tool":"Git","added":true,"available":false}]"#
+    var files = try JSONDecoder().decode([DeveloperFile].self, from: Data(json.utf8))
+    var view = FileDisplay(column: .size)
+    XCTAssertEqual(view.sections(files)[0].items.map(\.name), ["b", "a", "c"])
+    view.ascending = false
+    XCTAssertEqual(view.sections(files)[0].items.map(\.name), ["a", "b", "c"])
+    files[1].pinned = true
+    XCTAssertEqual(view.sections(files)[0].items.map(\.name), ["b", "a", "c"])
+  }
+
+  func testModifiedFileOrder() throws {
+    let json = #"[{"path":"/a","tool":"Git","added":false,"available":true,"modifiedAt":200},{"path":"/b","tool":"Git","added":false,"available":true,"modifiedAt":95},{"path":"/c","tool":"","added":true,"available":false}]"#
+    var files = try JSONDecoder().decode([DeveloperFile].self, from: Data(json.utf8))
+    var view = FileDisplay(column: .modified, grouping: .none)
+    XCTAssertEqual(view.sections(files)[0].items.map(\.name), ["b", "a", "c"])
+    view.ascending = false
+    XCTAssertEqual(view.sections(files)[0].items.map(\.name), ["a", "b", "c"])
+    files[1].pinned = true
+    XCTAssertEqual(view.sections(files)[0].items.map(\.name), ["b", "a", "c"])
+    XCTAssertEqual(files[0].modifiedDate?.age(at: Date(timeIntervalSince1970: 920)), "12m ago")
+  }
+
   func testFileViewOptions() {
     let z = DeveloperFile(path: "/work/z/config", tool: "", added: true, available: false)
     let a = DeveloperFile(path: "/work/a/config", tool: "Git", added: false, available: true)
     let b = DeveloperFile(path: "/work/a/other", tool: "Git", added: false, available: true)
     let items = [z, b, a]
     var display = FileDisplay()
+    XCTAssertEqual(FileSort.allCases, [.name, .folder, .tool, .source, .modified, .size])
+    XCTAssertEqual(display.column, .name)
+    XCTAssertTrue(display.ascending)
     XCTAssertEqual(display.grouping, .tool)
     XCTAssertEqual(display.sections(items).map(\.id), ["Added", "Git"])
-    XCTAssertEqual(display.sections(items).last?.items.map(\.id), [b.path, a.path])
+    XCTAssertEqual(display.sections(items).last?.items.map(\.id), [a.path, b.path])
     display.grouping = .none
-    XCTAssertEqual(display.sections(items).first?.items.map(\.id), items.map(\.id))
+    XCTAssertEqual(display.sections(items).first?.items.map(\.id), [a.path, z.path, b.path])
     for column in FileSort.allCases {
       display.column = column
       display.ascending = true
@@ -283,25 +347,80 @@ final class LightkeeperTests: XCTestCase {
     ]
     var display = FileDisplay(column: .name, grouping: .tool)
     let byName = display.sections(items)
-    XCTAssertEqual(byName.map(\.id), ["SSH", "Git", "npm"])
-    XCTAssertEqual(byName.flatMap(\.items).map(\.name), ["alpha", "beta", "zeta", "middle"])
+    XCTAssertEqual(byName.map(\.id), ["Git", "npm", "SSH"])
+    XCTAssertEqual(byName.flatMap(\.items).map(\.name), ["beta", "zeta", "middle", "alpha"])
     display.ascending = false
     let reversed = display.sections(items)
-    XCTAssertEqual(reversed.map(\.id), ["Git", "npm", "SSH"])
-    XCTAssertEqual(reversed.first?.items.map(\.name), ["zeta", "beta"])
+    XCTAssertEqual(reversed.map(\.id), ["SSH", "npm", "Git"])
+    XCTAssertEqual(reversed.last?.items.map(\.name), ["zeta", "beta"])
 
     display.column = .folder
-    XCTAssertEqual(display.sections(items).map(\.id), ["SSH", "npm", "Git"])
-    display.column = .original
     XCTAssertEqual(display.sections(items).map(\.id), ["SSH", "npm", "Git"])
     display.grouping = .folder
     display.column = .tool
     XCTAssertEqual(display.sections(items).map(\.id), ["/c", "/b", "/a"])
     display.column = .source
     let added = DeveloperFile(path: "/z/notes", tool: "", added: true, available: true)
-    XCTAssertEqual(display.sections(items + [added]).map(\.id), ["/c", "/b", "/a", "/z"])
+    XCTAssertEqual(display.sections(items + [added]).map(\.id), ["/z", "/c", "/b", "/a"])
     display.ascending = true
-    XCTAssertEqual(display.sections(items + [added]).map(\.id), ["/z", "/a", "/b", "/c"])
+    XCTAssertEqual(display.sections(items + [added]).map(\.id), ["/a", "/b", "/c", "/z"])
+  }
+
+  @MainActor func testSortChoicesFollowGrouping() throws {
+    let store = Store(preview: try Snapshot.example())
+    for group in FileGrouping.allCases {
+      let excluded: FileSort? = [.tool: .tool, .source: .source, .folder: .folder][group]
+      store.fileDisplay.grouping = group
+      XCTAssertEqual(store.fileDisplay.sortOptions, FileSort.allCases.filter { $0 != excluded })
+    }
+    for group in ProjectGrouping.allCases {
+      let excluded: ProjectSort? = [.activity: .runningFirst, .branch: .branch, .folder: .folder][group]
+      store.projectDisplay.grouping = group
+      XCTAssertEqual(store.projectDisplay.sortOptions, ProjectSort.allCases.filter { $0 != excluded })
+    }
+    store.fileDisplay = FileDisplay(column: .folder, ascending: false, grouping: .folder)
+    XCTAssertEqual(store.fileDisplay.activeColumn, .name)
+    XCTAssertEqual(ViewScope.files(.all, "").summary(store).sort, "Name")
+    store.fileDisplay.grouping = .tool
+    XCTAssertEqual(store.fileDisplay.activeColumn, .folder)
+    XCTAssertFalse(store.fileDisplay.ascending)
+    store.fileDisplay.grouping = .folder
+    store.fileDisplay.activeColumn = .source
+    store.fileDisplay.grouping = .none
+    XCTAssertEqual(store.fileDisplay.activeColumn, .source)
+
+    store.projectDisplay = ProjectDisplay(column: .runningFirst, ascending: true, grouping: .activity)
+    XCTAssertEqual(store.projectDisplay.activeColumn, .name)
+    XCTAssertEqual(ViewScope.projects(.all, "").summary(store).sort, "Name")
+    XCTAssertTrue(store.projectDisplay.sortOptions.contains(.activity))
+    store.projectDisplay.grouping = .branch
+    XCTAssertEqual(store.projectDisplay.activeColumn, .runningFirst)
+    XCTAssertEqual(ViewScope.projects(.all, "").summary(store).sort, "Running first")
+    store.projectDisplay.ascending = false
+    XCTAssertEqual(ViewScope.projects(.all, "").summary(store).sort, "Idle first")
+    store.projectDisplay.activeColumn = .changes
+    store.projectDisplay.grouping = .gitStatus
+    XCTAssertEqual(store.projectDisplay.activeColumn, .changes)
+  }
+
+  func testFolderAndFileOrder() {
+    let files = [
+      DeveloperFile(path: "/kit10/a", tool: "Git", added: false, available: true),
+      DeveloperFile(path: "/kit2/z10", tool: "AWS", added: false, available: true),
+      DeveloperFile(path: "/kit2/z2", tool: "Zsh", added: false, available: true),
+      DeveloperFile(path: "/kit3/b", tool: "npm", added: false, available: true, pinned: true),
+    ]
+    var view = FileDisplay(grouping: .folder)
+    let initial = view.sections(files)
+    XCTAssertEqual(initial.map(\.id), ["/kit3", "/kit2", "/kit10"])
+    XCTAssertEqual(initial[1].items.map(\.name), ["z2", "z10"])
+    view.column = .tool
+    XCTAssertEqual(view.sections(files).map(\.id), initial.map(\.id))
+    XCTAssertEqual(view.sections(files)[1].items.map(\.name), ["z10", "z2"])
+    view.ascending = false
+    XCTAssertEqual(view.sections(files).map(\.id), ["/kit3", "/kit10", "/kit2"])
+    XCTAssertEqual(view.sections(files).last?.items.map(\.name), ["z2", "z10"])
+    XCTAssertEqual(view.sections(files.filter { $0.tool != "Zsh" }).map(\.id), ["/kit3", "/kit10", "/kit2"])
   }
 
   @MainActor func testPinsKeepSeparateIdentitiesAndRespectFilters() throws {
@@ -500,6 +619,8 @@ final class LightkeeperTests: XCTestCase {
     let store = Store(preview: try Snapshot.example())
     XCTAssertEqual(store.navigation.section, .projects)
     XCTAssertEqual(store.projectDisplay.grouping, .folder)
+    XCTAssertEqual(store.projectDisplay.activeColumn, .changes)
+    XCTAssertFalse(store.projectDisplay.ascending)
   }
 
   @MainActor func testProjectGitViews() throws {
@@ -529,7 +650,7 @@ final class LightkeeperTests: XCTestCase {
     conflicted.git = GitStatus(upstream: "origin/main", ahead: 2, behind: 0, changed: 1, staged: 0,
       modified: 0, untracked: 0, conflicts: 1, error: nil)
     let rows = projects + [pending, failed, local, conflicted]
-    let groups = ProjectDisplay(grouping: .gitStatus).sections(rows)
+    let groups = ProjectDisplay(ascending: true, grouping: .gitStatus).sections(rows)
     XCTAssertEqual(groups.map(\.title), ["Changed", "Conflicts", "Clean", "Not checked", "Unavailable", "Local folders"])
     XCTAssertTrue(ProjectFilter.changed.allows(conflicted))
     for ascending in [true, false] {
@@ -977,7 +1098,7 @@ final class LightkeeperTests: XCTestCase {
       NSHostingView(rootView: view.environmentObject(store)).fittingSize
     }
     let filters = size(ListenerFilters(filter: .constant(.all), matches: snapshot.rows))
-    let sort = size(SortControls(column: .constant(Column.rss), ascending: .constant(true)))
+    let sort = size(SortControls(column: .constant(Column.rss), sortOptions: Column.allCases, ascending: .constant(true)))
     let options = size(ViewOptions(items: []))
     let shield = size(ProtectedVisibility())
     let action = size(Button("Set curfew") {}.buttonStyle(PanelButtonStyle(primary: true)))
@@ -987,6 +1108,7 @@ final class LightkeeperTests: XCTestCase {
     XCTAssertGreaterThanOrEqual(Panel.target, 26)
     store.projectDisplay = ProjectDisplay(column: .memory, ascending: false, grouping: .folder)
     let groups = store.projectDisplay.sections(exampleProjects(snapshot))
+    store.projectDisplay.column = .runningFirst
     let projectOptions = size(ProjectViewOptions(groups: groups))
     XCTAssertEqual(projectOptions.height, Panel.target, accuracy: 1)
     XCTAssertLessThanOrEqual(projectOptions.width, 394 - 28)
@@ -1121,6 +1243,7 @@ final class LightkeeperTests: XCTestCase {
         expanded: .constant(nil), filter: .constant(.changed)), "projects-changed", 394)
       store.projectDisplay = ProjectDisplay(column: .changes, ascending: false, grouping: .gitStatus)
       try render(MenuPanel(), "project-status", 394)
+      store.measureFolder(try XCTUnwrap(s.rows[1].target.projectRoot))
       try render(WorkspaceList(query: .constant(""), compact: true, showingView: .constant(false), inspect: { _ in },
         expanded: .constant(s.rows[1].target.projectRoot), filter: .constant(.all)), "project-details", 394)
       let repo = try XCTUnwrap(store.projects.first { $0.pinned })
@@ -1142,6 +1265,10 @@ final class LightkeeperTests: XCTestCase {
         DeveloperFile(path: "/Users/demo/.zshrc", tool: "Zsh", added: false, available: true),
       ]
       store.navigation.section = .files
+      for index in store.files.items.indices {
+        store.files.items[index].sizeBytes = [150, 0, 512, 1710, 590, 2755000][index]
+        store.files.items[index].modifiedAt = s.capturedAt.timeIntervalSince1970 - [720, 300, 52200, 90000, 1800, 39600][index]
+      }
       store.files.items[1].pinned = true
       try render(MenuPanel(), "menu-files", 394)
       store.navigation.fileFilter = .added

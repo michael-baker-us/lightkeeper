@@ -1,15 +1,15 @@
  ◐ LIGHTKEEPER   4 projects                                      DEMO  16:00:00
-╭─ Projects · All 4 [by folder] ───────────────── priority↑  updated 16:00:00 ─╮
-│   PROJECT                 BRANCH            STATUS         PORTS             │
+╭─ Projects · All 4 [by folder] ────────────────── changes↓  checked 16:00:00 ─╮
+│   PROJECT            BRANCH        STATUS         ACTIVITY       PORTS       │
 │   ▾ /Users/demo/Developer                                         4 projects │
-│ › gridlock                main              Clean          :5174             │
-│   postie                  main              Clean          :3000             │
-│   snowshift               feat/hollow-crown 3 changes      :5173             │
-│   wildlife                feat/terrain      Clean          :8080             │
+│ › snowshift          feat/hollow-… 3 changes      Edited 12m ago :5173       │
+│   wildlife           feat/terrain  Clean          Commit 2h ago  :8080       │
+│   postie             main          Clean          Commit 2h ago  :3000       │
+│   gridlock           main          Clean          Commit 2h ago  :5174       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- /Users/demo/Developer/gridlock
- main · 1 process · 412 MiB
- 0 staged · 0 modified · 0 untracked · ↑0 ↓4 origin/main
+ /Users/demo/Developer/snowshift
+ feat/hollow-crown · 1 process · 342 MiB · Edited 2026-12-30 15:48
+ 0 staged · 2 modified · 1 untracked · ↑2 ↓0 origin/feat/hollow-crown
  a82f31c  2h ago · Dev · Improve project discovery
 
 
@@ -20,5 +20,5 @@
 
 
  / find  F filter  s sort  S reverse  g group  ←→ fold
- ↑↓ move  Enter ports  H hide  r refresh  R rescan
+ ↑↓ move  Enter ports  H hide  r refresh  R rescan  z size
  h show hidden  d Git details  Tab files  ? help  q quit

@@ -37,7 +37,7 @@ struct GitOverview: View {
             if filesOpen, let files = detail?.files {
               VStack(spacing: 0) {
                 ForEach(Array(files.prefix(limit).enumerated()), id: \.offset) { _, file in
-                  GitFileRow(change: file, root: project.path)
+                  GitFileRow(change: file, root: project.path, now: store.now)
                 }
               }
               if files.count > limit {
@@ -210,10 +210,14 @@ private struct GitFileRow: View {
   private static let editor = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.microsoft.VSCode")
   let change: GitChange
   let root: String
+  let now: Date
   @State private var unavailable = false
 
   var body: some View {
     let editor = Self.editor
+    let info = change.path + (change.sizeBytes.map { " · " + fileSizeLabel($0) } ?? "") + (change.modifiedAt.map {
+      "\nModified " + Date(timeIntervalSince1970: $0).formatted()
+    } ?? "")
     Group {
       if let editor, change.openable {
         Button {
@@ -222,9 +226,9 @@ private struct GitFileRow: View {
             if error != nil { DispatchQueue.main.async { unavailable = true } }
           }
         } label: { fileLabel }
-          .buttonStyle(.plain).help("Open \(change.path) in VS Code")
+          .buttonStyle(.plain).help("Open in VS Code · \(info)")
       } else {
-        fileLabel.help(change.path)
+        fileLabel.help(info)
       }
     }.alert("Could not open this file", isPresented: $unavailable) { Button("OK") {} }
   }
@@ -235,6 +239,9 @@ private struct GitFileRow: View {
         .foregroundStyle(change.code == "!" ? PortStyle.danger.ink : Color.brand)
       Text(change.path).font(Panel.caption.monospaced()).lineLimit(1).truncationMode(.middle)
       Spacer(minLength: 0)
+      if let stamp = change.modifiedAt {
+        Text(Date(timeIntervalSince1970: stamp).age(at: now)).foregroundStyle(Color.detail).fixedSize()
+      }
       if let lines = change.lines { LineCounts(lines: lines) }
     }.frame(minHeight: 22).contentShape(Rectangle())
   }

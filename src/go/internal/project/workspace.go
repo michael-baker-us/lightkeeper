@@ -203,6 +203,7 @@ func (w Workspace) collectProjects(ctx context.Context, s model.Snapshot, pins [
 				p.Git = &Status{Upstream: "origin/" + p.Branch,
 					Latest: &Commit{"a82f31c", "Improve project discovery", "Dev", s.At.Add(-2 * time.Hour).Unix()}}
 				if strings.EqualFold(p.Name, "snowshift") {
+					p.Git.LastEdit = new(s.At.Add(-12 * time.Minute).Unix())
 					p.Git.Changed = 3
 					p.Git.Modified = 2
 					p.Git.Untracked = 1

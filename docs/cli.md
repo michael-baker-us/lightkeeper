@@ -37,7 +37,7 @@ Live mode requires a complete snapshot from the service. Press **m** to connect 
 
 ## Shared dashboard controls
 
-Each view keeps its own search, filter, sort and grouping while you switch tabs.
+Each view keeps its own search, filter, sort and grouping while you switch tabs. Projects start grouped by folder with the highest Git change counts first in each folder. In grouped Projects and Files, **s** cycles through useful sorts within each group. It skips the grouping field and skips the **Running first** sort when grouped by Activity. Reversing **Running first** changes it to **Idle first**. If the selected field becomes redundant, the list temporarily sorts by name. **S** reverses both the headings and the rows. Choose **None** for a single sorted list.
 
 | Keys | Action |
 |---|---|
@@ -68,7 +68,9 @@ Replace `pin` with `unpin` to remove a pin. For a shared port, specify `--target
 
 ## Developer files
 
-Press **Shift+Tab** from Ports. Files are grouped by tool by default. Press **F** twice from All to see **AI Tools**. The full cycle is All, Configs, AI Tools, Detected, Added and Pinned. Sort by Default, Name, Folder, Tool or Source, and group by Tool, Source, Folder or None.
+Press **Shift+Tab** from Ports. Files start grouped by tool and sorted by name. Press **F** twice from All to see **AI Tools**. The full cycle is All, Configs, AI Tools, Detected, Added and Pinned. Sort by Name, Folder, Tool, Source, Modified or Size, and group by Tool, Source, Folder or None.
+
+At 72 columns or wider, **Modified** shows each file’s age. At 80 columns, **Size** also appears. Narrower windows show the selected file’s size beside its path. Use **s** to select that sort and **S** to reverse it. The selected path includes the timestamp when space permits. The plain `files` command lists local modification dates.
 
 Press **Return** on a file to open it in the default text editor, **f** to reveal it in Finder or **y** to copy its path. **r** refreshes the list. The demo uses sample paths and disables these external actions. Read-only mode disables opening an editor and changing saved project visibility.
 
@@ -89,13 +91,14 @@ See [project commands](projects.md#project-commands) for Git and folder manageme
 
 ## Project keys
 
-Projects start grouped by parent folder. Press **g** to cycle through the other groupings or return to a flat list. One-time `projects` and `git` reports keep their existing format.
+Projects start grouped by parent folder. Press **g** to cycle through the other groupings or return to a flat list. At 80 columns or wider, **Activity** distinguishes local file edits from commits. The **checked** time shows when Git status was refreshed. See [Projects](projects.md#inspect-a-repository) for timestamp limits.
 
 | Keys | Action |
 |---|---|
 | ↑ ↓ | Select a project or scroll through details |
 | Return | Jump to the first visible port or toggle a group heading |
 | d | Open or close changed files and recent commits |
+| z | Measure or recheck the selected [project folder size](projects.md#project-size) |
 | Esc | Close details or return to Ports |
 | F | Cycle All, Running, Changed and Pinned |
 | s / S | Change sort field or reverse direction |
@@ -106,6 +109,8 @@ Projects start grouped by parent folder. Press **g** to cycle through the other 
 | f / t / v | Open Finder, Terminal or VS Code |
 
 ## Port keys
+
+**Uptime** shows elapsed time since the owning process started. The dashboard shows it on individual rows at 60 columns or wider. In narrower terminals, check the selected process details. A dash means the start time is unavailable. The plain `lightkeeper ls` listing also includes uptime.
 
 | Keys | Action |
 |---|---|
@@ -118,7 +123,7 @@ Projects start grouped by parent folder. Press **g** to cycle through the other 
 | g | Toggle grouping by project |
 | h | Hide or show protected ports |
 | → / ← | Expand or collapse a group |
-| Return | Toggle a group, expand details or confirm an edit |
+| Return | Toggle a group, expand details (including process start time when space permits) or confirm an edit |
 | o / y / f | Open in browser, copy URL or address, reveal in Finder |
 | l / c / r | Lease, Curfew or release to No limit |
 | x | Review a graceful stop. Only y confirms. A looping bar clears when the listener disappears or the five-second check finishes |

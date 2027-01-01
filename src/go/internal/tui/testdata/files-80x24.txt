@@ -1,20 +1,20 @@
  ◐ LIGHTKEEPER   9 files                                         DEMO  16:00:00
-╭─ Files · All 9 [by tool] ───────────────────────────────────────── default↑ ─╮
-│   FILE                    TOOL            PATH                               │
+╭─ Files · All 9 [by tool] ──────────────────────────────────────────── name↑ ─╮
+│   FILE             TOOL            SIZE      MODIFIED   PATH                 │
 │ › ▾ Added                                                             1 file │
-│   .env.local              Added           /Users/demo/Developer/Snowshift/.… │
+│   .env.local       Added           150 B     12m ago    /Users/demo/Develop… │
 │   ▾ Claude Code                                                       1 file │
-│   CLAUDE.md               Claude Code     /Users/demo/.claude/CLAUDE.md      │
+│   CLAUDE.md        Claude Code     1.2 KB    1h ago     /Users/demo/.claude… │
 │   ▾ Codex                                                             1 file │
-│   AGENTS.md               Codex           /Users/demo/.codex/AGENTS.md       │
+│   AGENTS.md        Codex           1.4 KB    4h ago     /Users/demo/.codex/… │
 │   ▾ Git                                                               1 file │
-│   .gitconfig              Git             /Users/demo/.gitconfig             │
+│   .gitconfig       Git             669 B     1d ago     /Users/demo/.gitcon… │
 │   ▾ npm                                                               1 file │
-│   .npmrc                  npm             /Users/demo/.npmrc                 │
+│   .npmrc           npm             323 B     5m ago     /Users/demo/.npmrc   │
 │   ▾ npm global                                                        1 file │
-│   npmrc                   npm global      /opt/homebrew/etc/npmrc            │
+│   npmrc            npm global      496 B     14h ago    /opt/homebrew/etc/n… │
 │   ▾ Shared Skills                                                     1 file │
-│   code-review             Shared Skills   /Users/demo/.agents/skills/code-r… │
+│   code-review      Shared Skills   1.5 KB    2d ago     /Users/demo/.agents… │
 │   ▾ SSH                                                               1 file │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  Added

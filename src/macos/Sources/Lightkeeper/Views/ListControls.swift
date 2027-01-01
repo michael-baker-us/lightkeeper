@@ -177,7 +177,7 @@ enum ViewScope {
     case let .projects(filter, query):
       let options = store.projectDisplay
       return ViewSummary(group: options.grouping == .none ? nil : options.grouping.rawValue,
-        sort: options.column.rawValue, ascending: options.ascending,
+        sort: options.activeColumn.title(ascending: options.ascending), ascending: options.ascending,
         customized: options != ProjectDisplay(), filter: filter == .all ? nil : filter.rawValue,
         query: query, visibility: store.showHiddenProjects ? "Including hidden projects" : nil)
     case let .ports(filter, query):
@@ -192,8 +192,9 @@ enum ViewScope {
     case let .files(filter, query):
       let options = store.fileDisplay
       return ViewSummary(group: options.grouping == .none ? nil : options.grouping.rawValue,
-        sort: options.column.rawValue, ascending: options.ascending,
-        customized: options != FileDisplay(), filter: filter == .all ? nil : filter.rawValue,
+        sort: options.activeColumn.rawValue, ascending: options.ascending,
+        customized: options.grouping != .tool || options.activeColumn != .name || !options.ascending,
+        filter: filter == .all ? nil : filter.rawValue,
         query: query)
     }
   }
@@ -256,16 +257,17 @@ struct ViewOptions: View {
 
   var body: some View {
     let ids = items.filter { $0.listener == nil }.map(\.id)
-    GroupedViewOptions(column: $store.display.column, ascending: $store.display.ascending,
+    GroupedViewOptions(column: $store.display.column, sortOptions: Column.allCases, ascending: $store.display.ascending,
       grouping: $store.display.grouping, scope: .ports, groupIDs: ids,
       help: "Group ports by project, or by process outside Git")
   }
 }
 
 struct GroupedViewOptions<Field, Grouping>: View
-where Field: RawRepresentable & CaseIterable & Hashable, Field.RawValue == String,
+where Field: RawRepresentable & Hashable, Field.RawValue == String,
   Grouping: RawRepresentable & CaseIterable & Hashable, Grouping.RawValue == String {
   @Binding var column: Field
+  let sortOptions: [Field]
   @Binding var ascending: Bool
   @Binding var grouping: Grouping
   @EnvironmentObject private var store: Store
@@ -276,7 +278,8 @@ where Field: RawRepresentable & CaseIterable & Hashable, Field.RawValue == Strin
   var body: some View {
     HStack(spacing: 8) {
       Text("Sort by").foregroundStyle(Color.detail)
-      SortControls(column: $column, ascending: $ascending)
+      SortControls(column: $column, sortOptions: sortOptions, ascending: $ascending,
+        withinGroups: scope != .ports && scope != .projects(.none) && scope != .files(.none))
       Spacer(minLength: 0)
       if scope == .ports {
         Button { store.display.fullProcess.toggle() } label: {
@@ -320,18 +323,26 @@ where Field: RawRepresentable & CaseIterable & Hashable, Field.RawValue == Strin
   }
 }
 
-struct SortControls<Field: RawRepresentable & CaseIterable & Hashable>: View where Field.RawValue == String {
+struct SortControls<Field: RawRepresentable & Hashable>: View where Field.RawValue == String {
   @Binding var column: Field
+  let sortOptions: [Field]
   @Binding var ascending: Bool
+  var withinGroups = false
+
+  private func title(_ option: Field) -> String {
+    (option as? ProjectSort)?.title(ascending: ascending) ?? option.rawValue
+  }
 
   var body: some View {
-    let field = column.rawValue
+    let field = title(column)
+    let projectSort = column as? ProjectSort
+    let wide = projectSort == .activity || projectSort == .runningFirst
     HStack(spacing: 4) {
       Menu {
         // labelsHidden() also hides the individual inline menu titles on macOS.
         Picker("Sort by", selection: $column) {
-          ForEach(Array(Field.allCases), id: \.self) { column in
-            Text(column.rawValue).tag(column)
+          ForEach(sortOptions, id: \.self) { column in
+            Text(title(column)).tag(column)
           }
         }.pickerStyle(.inline)
       } label: {
@@ -339,11 +350,12 @@ struct SortControls<Field: RawRepresentable & CaseIterable & Hashable>: View whe
           Text(field)
           Image(systemName: "chevron.down").font(Panel.chevron)
             .accessibilityHidden(true)
-        }.panelControl(width: field == ProjectSort.activity.rawValue ? 88 : Panel.fieldWidth)
+        }.panelControl(width: wide ? 92 : Panel.fieldWidth)
       }
       .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)
       .accessibilityLabel("Sort by").accessibilityValue(field)
-      .help("Sort by \(field). Choose a different field.")
+      .help(withinGroups ? "Sort items within each group. Headings keep their own order."
+        : "Sort by \(field). Choose a different field.")
 
       Button { ascending.toggle() } label: {
         Image(systemName: ascending ? "arrow.up" : "arrow.down")
@@ -352,7 +364,8 @@ struct SortControls<Field: RawRepresentable & CaseIterable & Hashable>: View whe
       }.buttonStyle(.plain)
         .accessibilityLabel("Sort direction")
         .accessibilityValue(ascending ? "Ascending" : "Descending")
-        .help(ascending ? "Ascending. Click to sort descending." : "Descending. Click to sort ascending.")
+        .help(withinGroups ? "Reverse group headings and the items inside each group."
+          : ascending ? "Ascending. Click to sort descending." : "Descending. Click to sort ascending.")
     }.fixedSize()
   }
 }

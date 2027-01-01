@@ -18,6 +18,7 @@ import (
 type Status struct {
 	Pending         bool    `json:"pending,omitempty"`
 	MissingUpstream bool    `json:"missingUpstream,omitempty"`
+	LastEdit        *int64  `json:"lastEdit,omitempty"`
 	Latest          *Commit `json:"latest,omitempty"`
 	Remote          *Remote `json:"remote,omitempty"`
 	Upstream        string  `json:"upstream"`
@@ -49,10 +50,10 @@ func (s Status) Summary() string {
 }
 
 func parseStatus(data []byte) (Status, string) {
-	return readStatus(data, nil)
+	return readStatus(data, nil, 0)
 }
 
-func readStatus(data []byte, files *[]Change) (Status, string) {
+func readStatus(data []byte, files *[]Change, limit int) (Status, string) {
 	var s Status
 	var branch, commit string
 	for len(data) != 0 {
@@ -61,7 +62,7 @@ func readStatus(data []byte, files *[]Change) (Status, string) {
 			return Status{Error: "Incomplete status"}, ""
 		}
 		data = rest
-		if files != nil && record[0] != '#' {
+		if files != nil && record[0] != '#' && (limit == 0 || len(*files) < limit) {
 			file, ok := parseChange(record)
 			if !ok {
 				return Status{Error: "Incomplete status"}, ""
@@ -208,7 +209,16 @@ func readTree(ctx context.Context, root string, files *[]Change) (Status, string
 		b, err := git(ctx, root, "-c", "core.excludesFile="+ignore, "status",
 			"--porcelain=v2", "--branch", "--ahead-behind", "-z", "--ignore-submodules=all", "--untracked-files=all")
 		if err == nil {
-			s, branch := readStatus(b, files)
+			limit := 0
+			if files == nil {
+				// Summaries need only a bounded set of paths. Details still list every change.
+				files = &[]Change{}
+				limit = editLimit
+			}
+			s, branch := readStatus(b, files, limit)
+			if s.Error == "" && s.Changed > 0 && s.Changed <= editLimit {
+				s.LastEdit = changedFileTimes(ctx, root, *files)
+			}
 			s.Remote = cfg.remote(branch)
 			return s, branch
 		}
@@ -217,4 +227,35 @@ func readTree(ctx context.Context, root string, files *[]Change) (Status, string
 		return Status{Error: "Timed out"}, ""
 	}
 	return Status{Error: "Git unavailable"}, ""
+}
+
+// Never walk a worktree or report a sample of a large change set as its latest edit.
+const editLimit = 128
+
+func changedFileTimes(ctx context.Context, dir string, files []Change) *int64 {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	var latest *int64
+	for i := range files {
+		if ctx.Err() != nil {
+			return nil
+		}
+		f := &files[i]
+		if !f.Openable {
+			continue
+		}
+		info, err := root.Lstat(f.Path)
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		f.SizeBytes = new(info.Size())
+		f.ModifiedAt = new(info.ModTime().Unix())
+		if latest == nil || *f.ModifiedAt > *latest {
+			latest = f.ModifiedAt
+		}
+	}
+	return latest
 }

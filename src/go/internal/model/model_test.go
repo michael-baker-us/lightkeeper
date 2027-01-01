@@ -17,6 +17,22 @@ func TestStats(t *testing.T) {
 		t.Fatal()
 	}
 }
+func TestShortUptime(t *testing.T) {
+	now := time.Unix(0, 0)
+	if (model.Target{}).ShortUptime(now) != "—" {
+		t.Fatal("invented an uptime")
+	}
+	for seconds, want := range map[int]string{
+		-1: "0s", 59: "59s", 60: "1m", 3600: "1h", 4680: "1h 18m", 86399: "23h 59m",
+		86400: "1d", 185000: "2d 3h", 105*86400 + 3600: "105d",
+	} {
+		target := model.Target{Started: model.Ptr(now.Add(-time.Duration(seconds) * time.Second))}
+		if got := target.ShortUptime(now); got != want {
+			t.Fatalf("%d seconds: got %q, want %q", seconds, got, want)
+		}
+	}
+}
+
 func TestClock(t *testing.T) {
 	for _, bad := range []string{"0m", "1.5m", "-1m", "5", "525601m", "8761h", "99999999999h", ""} {
 		if model.Duration(bad) != 0 {

@@ -1,14 +1,14 @@
  ◐ LIGHTKEEPER   6 ports  /  1.43 GiB  /  3 scheduled                                DEMO  16:00:00
 
 ╭─ Ports · All ──────────────────────────────────────────────────────────────────────────── port↑ ─╮
-│   PORT   OWNER           PROCESS        RSS     now       30          60        90m  STOPS       │
+│   PORT   OWNER           PROCESS        RSS     UPTIME  now     30      60      90m  STOPS       │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────── │
-│   :3000  Postie          node           286M    ━━━━━━━━━━━━━━━━●┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  42m left    │
-│ › :5173  Snowshift       vite           342M    ━━━━━━━●┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  18m left    │
-│   :5174  Gridlock        vite           412M    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━●┄┄┄┄┄┄  17:14       │
-│   :5432  PostgreSQL      postgres       224M    ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄◇  Protected   │
-│  *:7000  AirPlay         ControlCenter  68M     ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄◇  Protected   │
-│   :8080  Wildlife        python         128M    ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄∞  No limit    │
+│   :3000  Postie          node           286M    1h 18m  ━━━━━━━━━━━━●┄┄┄┄┄┄┄┄┄┄┄┄┄┄  42m left    │
+│ › :5173  Snowshift       vite           342M    23m     ━━━━━●┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  18m left    │
+│   :5174  Gridlock        vite           412M    2h 10m  ━━━━━━━━━━━━━━━━━━━━━●┄┄┄┄┄  17:14       │
+│   :5432  PostgreSQL      postgres       224M    6h 18m  ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄◇  Protected   │
+│  *:7000  AirPlay         ControlCenter  68M     6h 22m  ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄◇  Protected   │
+│   :8080  Wildlife        python         128M    51m     ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄∞  No limit    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Snowshift :5173 ─────────────────────────────╮ ╭─ Memory ───────────────────────────── 342 MiB ─╮
 │ Branch  feat/hollow-crown                     │ │            ▇▃                                  │

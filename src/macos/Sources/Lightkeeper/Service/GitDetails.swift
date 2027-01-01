@@ -5,9 +5,13 @@ struct GitCommit: Decodable {
   let timestamp: TimeInterval
   var date: Date { Date(timeIntervalSince1970: timestamp) }
 
-  func age(_ now: Date) -> String {
-    let seconds = Int(now.timeIntervalSince(date))
-    if seconds < 0 { return date.formatted(date: .abbreviated, time: .omitted) }
+  func age(_ now: Date) -> String { date.age(at: now) }
+}
+
+extension Date {
+  func age(at now: Date) -> String {
+    let seconds = Int(now.timeIntervalSince(self))
+    if seconds < 0 { return formatted(date: .abbreviated, time: .omitted) }
     if seconds < 60 { return "now" }
     if seconds < 3600 { return "\(seconds / 60)m ago" }
     if seconds < 86400 { return "\(seconds / 3600)h ago" }
@@ -29,6 +33,8 @@ struct GitChange: Decodable {
   let path, code: String
   let openable: Bool
   let lines: GitLines?
+  var modifiedAt: TimeInterval?
+  var sizeBytes: Int64?
 
   func file(in root: String) -> URL? {
     guard openable, root.hasPrefix("/"), !path.hasPrefix("/"),
@@ -53,7 +59,7 @@ struct GitDetails: Decodable {
     let files = [
       GitChange(path: "README.md", code: "M", openable: false, lines: GitLines(added: 12, removed: 4)),
       GitChange(path: "src/views/Overview.swift", code: "M", openable: false, lines: GitLines(added: 58, removed: 16)),
-      GitChange(path: "tests/OverviewTests.swift", code: "?", openable: false, lines: nil)
+      GitChange(path: "tests/OverviewTests.swift", code: "?", openable: false, lines: nil, modifiedAt: status.lastEdit)
     ]
     return Self(branch: p.branch, status: status, files: status.changed == 0 ? [] : files,
       commits: [status.latest].compactMap { $0 }, total: status.changed == 0 ? nil : GitLines(added: 70, removed: 20), warning: "")

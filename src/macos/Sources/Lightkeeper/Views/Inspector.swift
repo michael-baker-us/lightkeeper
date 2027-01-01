@@ -32,6 +32,7 @@ struct Inspector: View {
           if let start = t.startedAt {
             property("Running for", Duration.seconds(max(0, store.now.timeIntervalSince(start)))
               .formatted(.units(allowed: [.hours, .minutes, .seconds], maximumUnitCount: 2)))
+              .help("Started " + start.formatted(date: .abbreviated, time: .standard))
           }
           property("Memory", t.memory)
           if let command = t.command, command != t.executable {

@@ -64,9 +64,17 @@ func TestDetailsAndFetch(t *testing.T) {
 	if d.Status.Latest == nil || d.Status.Latest.Subject != "Initial local" || d.Status.Latest.Author != "Test User" || len(d.Files) != 4 || d.Total == nil || *d.Total != (Lines{2, 1}) {
 		t.Fatalf("%+v %#v", d, d.Total)
 	}
+	summary, _ := inspectGit(ctx, root)
+	if d.Status.LastEdit == nil || summary.LastEdit == nil || *d.Status.LastEdit != *summary.LastEdit {
+		t.Fatal("missing or inconsistent edit metadata")
+	}
 	codes := map[string]string{}
 	for _, f := range d.Files {
 		codes[f.Path] = f.Code
+		info, err := os.Stat(filepath.Join(root, f.Path))
+		if err != nil || f.SizeBytes == nil || *f.SizeBytes != info.Size() || f.ModifiedAt == nil || *f.ModifiedAt != info.ModTime().Unix() {
+			t.Fatal("wrong modification time", f.Path)
+		}
 		if f.Path == "binary" && f.Lines != nil {
 			t.Fatal(f)
 		}

@@ -22,10 +22,12 @@ type Commit struct {
 }
 
 type Change struct {
-	Path     string `json:"path"`
-	Code     string `json:"code"`
-	Openable bool   `json:"openable"`
-	Lines    *Lines `json:"lines,omitempty"`
+	Path       string `json:"path"`
+	Code       string `json:"code"`
+	SizeBytes  *int64 `json:"sizeBytes,omitempty"`
+	ModifiedAt *int64 `json:"modifiedAt,omitempty"`
+	Openable   bool   `json:"openable"`
+	Lines      *Lines `json:"lines,omitempty"`
 }
 type Lines struct {
 	Added   int `json:"added"`
@@ -185,7 +187,16 @@ func ReadDetails(parent context.Context, root string) (Details, error) {
 }
 
 func (c Commit) Age(now time.Time) string {
-	age := now.Sub(time.Unix(c.Timestamp, 0))
+	return Age(c.Timestamp, now)
+}
+
+// Age is shared by commit times and file modification times.
+func Age(timestamp int64, now time.Time) string {
+	at := time.Unix(timestamp, 0).In(now.Location())
+	if at.After(now) {
+		return at.Format("Jan 2")
+	}
+	age := now.Sub(at)
 	switch {
 	case age < time.Minute:
 		return "now"
