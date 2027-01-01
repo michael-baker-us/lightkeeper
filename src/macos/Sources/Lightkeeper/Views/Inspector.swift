@@ -22,6 +22,7 @@ struct Inspector: View {
             Spacer(minLength: 0)
             Status(t: t).fixedSize()
           }
+          ProcessScope(target: t)
           ScheduleEditor(t, now: store.now)
         }
         Divider()
@@ -41,8 +42,7 @@ struct Inspector: View {
             Label(":\(String(row.port)) may be reachable from the network", systemImage: "network")
               .font(Panel.caption).foregroundStyle(Color.detail)
           }
-          HStack(spacing: 14) { AddressActions(row: row) }
-            .buttonStyle(.link).font(Panel.control)
+          AddressLinks(row: row)
         }
         Divider()
         VStack(alignment: .leading, spacing: 7) {

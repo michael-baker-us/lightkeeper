@@ -38,6 +38,25 @@ struct ListenerActions: View {
   }
 }
 
+struct ProcessScope: View {
+  let target: Target
+
+  var body: some View {
+    Text("PID " + String(target.pid) + "  ·  " + target.scope)
+      .font(Panel.caption.monospaced()).foregroundStyle(Color.detail)
+      .fixedSize(horizontal: false, vertical: true)
+  }
+}
+
+struct AddressLinks: View {
+  let row: Listener
+
+  var body: some View {
+    HStack(spacing: 14) { AddressActions(row: row) }
+      .buttonStyle(.link).font(Panel.control)
+  }
+}
+
 struct AddressActions: View {
   @EnvironmentObject private var store: Store
   let row: Listener

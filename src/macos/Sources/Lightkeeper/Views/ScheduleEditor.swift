@@ -92,9 +92,6 @@ struct ScheduleEditor: View {
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text("PID " + String(t.pid) + "  ·  " + t.scope)
-        .font(Panel.caption.monospaced()).foregroundStyle(Color.detail)
-        .fixedSize(horizontal: false, vertical: true)
       if let reason = t.reason {
         Label(reason + " · Read only", systemImage: "lock.fill")
           .foregroundStyle(PortStyle.protected.ink)

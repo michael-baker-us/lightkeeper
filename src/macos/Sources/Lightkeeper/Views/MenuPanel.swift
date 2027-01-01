@@ -201,8 +201,14 @@ struct MenuPanel: View {
       .onHover { hovered = $0 ? row.id : nil }
       .accessibilityHint(open ? "Collapse details" : t.reason == nil ? "Show port actions" : "Show protection reason")
       if open {
-        ScheduleEditor(t, now: store.now, inlineStop: true).id(store.session)
-          .padding(.horizontal, 9).padding(.top, 5).padding(.bottom, 9)
+        VStack(alignment: .leading, spacing: 6) {
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            ProcessScope(target: t)
+            Spacer(minLength: 0)
+            AddressLinks(row: row).fixedSize()
+          }
+          ScheduleEditor(t, now: store.now, inlineStop: true).id(store.session)
+        }.padding(.horizontal, 9).padding(.top, 5).padding(.bottom, 9)
       }
     }
   }

@@ -677,6 +677,23 @@ final class LightkeeperTests: XCTestCase {
     XCTAssertEqual(database.copyAddress, "127.0.0.1:5432")
   }
 
+  @MainActor func testPortAddressLinksFitMenu() throws {
+    _ = NSApplication.shared
+    let snapshot = try Snapshot.example()
+    let store = Store(preview: snapshot)
+    let web = try XCTUnwrap(snapshot.rows.first { $0.url != nil })
+    let database = try XCTUnwrap(snapshot.rows.first { $0.port == 5432 })
+    func width<V: View>(_ view: V) -> CGFloat {
+      NSHostingView(rootView: view.environmentObject(store)).fittingSize.width
+    }
+    let links = width(AddressLinks(row: web))
+    let copyOnly = width(AddressLinks(row: database))
+    XCTAssertGreaterThan(copyOnly, 0)
+    XCTAssertGreaterThan(links, copyOnly)
+    // Allow for the menu row insets and the gap after the PID.
+    XCTAssertLessThanOrEqual(width(ProcessScope(target: web.target)) + links + 26 + 16, 394)
+  }
+
   @MainActor func testSharedGroupExpansion() throws {
     let store = Store(preview: try multiPortSnapshot())
     XCTAssertEqual(store.display.grouping, .project)
@@ -1197,6 +1214,7 @@ final class LightkeeperTests: XCTestCase {
       store.snapshot = s
       try render(Desktop(), "desktop-pinned", 490, 500)
       store.portPins = []
+      try render(MenuPanel(expanded: s.rows[3].id), "menu-copy-address", 394)
       try render(Desktop(selected: s.rows[3].id), "desktop-protected", 940, 530)
       try render(Desktop(selected: s.rows[4].id), "desktop-network", 940, 530)
       store.connected = false
@@ -1213,6 +1231,7 @@ final class LightkeeperTests: XCTestCase {
       store.display = DisplayOptions(grouped: true, fullProcess: true, showProtected: true)
       let key = s.rows[1].groupID
       try render(MenuPanel(), "menu-full", 394)
+      try render(MenuPanel(expanded: s.rows[1].id), "menu-group-links", 394)
       try render(Desktop(selected: key), "desktop-full", 1000, 650)
       try render(Desktop(selected: key), "narrow-full", 490, 610)
       store.display.column = .rss
