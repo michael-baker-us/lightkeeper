@@ -1,7 +1,9 @@
 import SwiftUI
 
-// Local to a window or popover, retained while each tab is off screen.
+// One workspace per app session. Each tab retains its own search and filter.
 struct WorkspaceNavigation {
+  var section = SectionMode.projects
+  var showingView = false
   var portQuery = ""
   var projectQuery = ""
   var fileQuery = ""
@@ -104,7 +106,7 @@ struct ListenerToolbar: View {
     ListToolbar(scope: .ports(filter, query), compact: compact, showingView: $showingView) {
       ListenerFilters(filter: $filter, matches: matches)
     } actions: {
-      ProtectedVisibility(filter: $filter).padding(.trailing, 6)
+      ProtectedVisibility().padding(.trailing, 6)
     } options: {
       ViewOptions(items: items)
     }
@@ -139,7 +141,6 @@ struct ListenerFilters: View {
 
 struct ProtectedVisibility: View {
   @EnvironmentObject var store: Store
-  @Binding var filter: Filter
   var body: some View {
     let count = store.protectedPortCount
     let visible = store.display.showProtected
@@ -147,8 +148,7 @@ struct ProtectedVisibility: View {
     let label = "\(action) \(count) protected"
     if count > 0 {
       Button {
-        store.display.showProtected.toggle()
-        if (!visible && filter != .pinned) || filter == .protected { filter = .all }
+        store.toggleProtectedPorts()
       } label: {
         HStack(spacing: 4) {
           Image(systemName: visible ? "shield.fill" : "shield")
@@ -167,7 +167,6 @@ struct ProtectedVisibility: View {
   }
 }
 
-// Search and filters belong to the surface. Grouping and visibility are shared.
 enum ViewScope {
   case projects(ProjectFilter, String)
   case ports(Filter, String)

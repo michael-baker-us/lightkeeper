@@ -3,14 +3,15 @@ import SwiftUI
 struct Desktop: View {
   @EnvironmentObject var store: Store
   @State var selected: String?
-  @State var navigation = WorkspaceNavigation()
+  private var section: SectionMode { store.navigation.section }
   private var search: Binding<String> {
-    $navigation[dynamicMember: WorkspaceNavigation.search(store.desktopSection)]
+    $store.navigation[dynamicMember: WorkspaceNavigation.search(section)]
   }
-  @State var showingView = false
   @State private var showDetail = false
   var body: some View {
-    let listeners = store.desktopSection == .ports ? store.rows : []
+    let navigation = store.navigation
+    let bindings = $store.navigation
+    let listeners = section == .ports ? store.rows : []
     let matches = Filter.all.matching(listeners, query: navigation.portQuery)
     let filter = navigation.portFilter
     let rows = filter == .all ? matches : matches.filter { filter.allows($0) }
@@ -22,15 +23,18 @@ struct Desktop: View {
           && (item.listener?.groupID == selected || item.members.contains { $0.id == selected })
       } ?? list.first
     VStack(spacing: 0) {
-      if store.desktopSection == .files {
-        FileList(library: store.files, query: $navigation.fileQuery, showingView: $showingView,
-          compact: false, filter: $navigation.fileFilter)
-      } else if store.desktopSection == .projects {
-        WorkspaceList(query: $navigation.projectQuery, compact: false, showingView: $showingView, inspect: { row in
-          store.inspectionRequest = row.id
-        }, expanded: $navigation.selectedProject, filter: $navigation.projectFilter)
+      if section == .files {
+        FileList(library: store.files, query: bindings.fileQuery, showingView: bindings.showingView,
+          compact: false, filter: bindings.fileFilter)
+      } else if section == .projects {
+        WorkspaceList(query: bindings.projectQuery, compact: false, showingView: bindings.showingView,
+          inspect: { row in
+            store.revealPort(row)
+            selected = row.id
+            showDetail = true
+          }, expanded: bindings.selectedProject, filter: bindings.projectFilter)
       } else {
-        ListenerToolbar(filter: $navigation.portFilter, showingView: $showingView,
+        ListenerToolbar(filter: bindings.portFilter, showingView: bindings.showingView,
           query: navigation.portQuery, matches: matches, items: list)
         GeometryReader { g in
           let wide = g.size.width >= 810
@@ -60,10 +64,10 @@ struct Desktop: View {
           }
         }
       }
-      if store.desktopSection == .files {
+      if section == .files {
         Divider()
         FileFooter { Text("Right-click a file for more actions") }
-      } else if store.desktopSection == .ports {
+      } else if section == .ports {
         Divider()
         Health {
           let count = Set(rows.map(\.port)).count
@@ -74,7 +78,7 @@ struct Desktop: View {
     // Leave room for all three workspace tabs when the title would push them into overflow.
     .toolbar {
       ToolbarItem(placement: .principal) {
-        Picker("Workspace", selection: $store.desktopSection) {
+        Picker("Workspace", selection: bindings.section) {
           ForEach(SectionMode.allCases, id: \.self) { section in
             Text(section.rawValue).tag(section)
           }
@@ -82,18 +86,14 @@ struct Desktop: View {
           .frame(width: 178)
       }
     }
-    .searchable(text: search, prompt: store.desktopSection.searchPrompt)
+    .searchable(text: search, prompt: section.searchPrompt)
       .onChange(of: list.map(\.id), initial: true) {
-        if store.desktopSection == .ports { selected = active?.id }
+        if section == .ports { selected = active?.id }
       }
       .onChange(of: store.inspectionRequest, initial: true) {
         guard let id = store.inspectionRequest else { return }
         store.inspectionRequest = nil
-        store.desktopSection = .ports
-        guard let row = store.rows.first(where: { $0.id == id }) else { return }
-        if !row.matches(navigation.portQuery) { navigation.portQuery = "" }
-        if !filter.allows(row) { navigation.portFilter = .all }
-        if store.display.grouped { store.groupExpansion[.ports, row.groupID] = true }
+        guard section == .ports, list.contains(where: { $0.id == id }) else { return }
         selected = id
         showDetail = true
       }
@@ -133,7 +133,7 @@ struct Desktop: View {
         Empty()
         Spacer()
       } else if list.isEmpty {
-        NoMatches(query: $navigation.portQuery, filter: $navigation.portFilter)
+        NoMatches(query: $store.navigation.portQuery, filter: $store.navigation.portFilter)
         Spacer()
       } else {
         ScrollViewReader { proxy in
@@ -178,8 +178,7 @@ struct Desktop: View {
               return .handled
             }
             .onKeyPress("h") {
-              store.display.showProtected.toggle()
-              if store.display.showProtected || navigation.portFilter == .protected { navigation.portFilter = .all }
+              store.toggleProtectedPorts()
               return .handled
             }
             .onMoveCommand { dir in

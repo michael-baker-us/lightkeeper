@@ -20,7 +20,7 @@ import SwiftUI
   @Published var projectError: String?
   @Published var gitDetails = [String: GitDetailState]()
   @Published var projectsUpdated: Date?
-  @Published var desktopSection = SectionMode.projects
+  @Published var navigation = WorkspaceNavigation()
   @Published var inspectionRequest: Listener.ID?
   @Published var snapshot: Snapshot?
   @Published var connected = false
@@ -45,6 +45,22 @@ import SwiftUI
     }
     return rows
   }
+  func toggleProtectedPorts() {
+    display.showProtected.toggle()
+    if navigation.portFilter == .protected || (display.showProtected && navigation.portFilter != .pinned) {
+      navigation.portFilter = .all
+    }
+  }
+
+  // Follow a project’s port without discarding filters that already include it.
+  func revealPort(_ row: Listener) {
+    let query = navigation.portQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !row.matches(query) { navigation.portQuery = "" }
+    if !navigation.portFilter.allows(row) { navigation.portFilter = .all }
+    if display.grouped { groupExpansion[.ports, row.groupID] = true }
+    navigation.section = .ports
+  }
+
   var portCount: Int? { visibleSnapshot?.count }
   var protectedPortCount: Int {
     guard let snapshot else { return 0 }

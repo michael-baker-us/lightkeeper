@@ -3,18 +3,18 @@ import SwiftUI
 struct MenuPanel: View {
   @EnvironmentObject var store: Store
   @Environment(\.openWindow) var openWindow
-  @State var section = SectionMode.projects
   @State var expanded: String?
-  @State var navigation = WorkspaceNavigation()
+  private var section: SectionMode { store.navigation.section }
   private var search: Binding<String> {
-    $navigation[dynamicMember: WorkspaceNavigation.search(section)]
+    $store.navigation[dynamicMember: WorkspaceNavigation.search(section)]
   }
-  @State var showingView = false
   @State private var searching = false
   @FocusState private var searchFocused: Bool
   @State private var measuredHeight: CGFloat?
   @State private var hovered: String?
   var body: some View {
+    let navigation = store.navigation
+    let bindings = $store.navigation
     let listeners = section == .ports ? store.rows : []
     let matches = Filter.all.matching(listeners, query: navigation.portQuery)
     let filter = navigation.portFilter
@@ -23,7 +23,7 @@ struct MenuPanel: View {
     VStack(spacing: 0) {
       HStack(spacing: 5) {
         Image(nsImage: LightkeeperMark.app).renderingMode(.original).accessibilityHidden(true)
-        WorkspaceTabs(section: $section)
+        WorkspaceTabs(section: bindings.section)
         Spacer(minLength: 0)
         Button {
           searching = true
@@ -33,7 +33,7 @@ struct MenuPanel: View {
             .foregroundStyle(searching || !search.wrappedValue.isEmpty ? Color.brand : Color.detail)
         }.buttonStyle(.plain).keyboardShortcut("f")
           .accessibilityLabel("Search").help("Search (⌘F)")
-        ViewButton(showing: $showingView, scope: navigation.scope(for: section))
+        ViewButton(showing: bindings.showingView, scope: navigation.scope(for: section))
         Menu {
           SettingsLink { Text("Settings…") }.keyboardShortcut(",")
           Divider()
@@ -45,23 +45,21 @@ struct MenuPanel: View {
       }.padding(.horizontal, 12).padding(.top, 8)
       if searching || !search.wrappedValue.isEmpty { searchField }
       if section == .files {
-        FileList(library: store.files, query: $navigation.fileQuery, showingView: $showingView,
-          compact: true, filter: $navigation.fileFilter)
+        FileList(library: store.files, query: bindings.fileQuery, showingView: bindings.showingView,
+          compact: true, filter: bindings.fileFilter)
       } else if section == .projects {
-        WorkspaceList(query: $navigation.projectQuery, compact: true, showingView: $showingView, inspect: { row in
-          navigation.portQuery = ""
-          navigation.portFilter = .all
-          if store.display.grouped { store.groupExpansion[.ports, row.groupID] = true }
-          expanded = row.id
-          section = .ports
-        }, expanded: $navigation.selectedProject, filter: $navigation.projectFilter)
+        WorkspaceList(query: bindings.projectQuery, compact: true, showingView: bindings.showingView,
+          inspect: { row in
+            store.revealPort(row)
+            expanded = row.id
+          }, expanded: bindings.selectedProject, filter: bindings.projectFilter)
       } else {
-        ListenerToolbar(filter: $navigation.portFilter, showingView: $showingView,
+        ListenerToolbar(filter: bindings.portFilter, showingView: bindings.showingView,
           query: navigation.portQuery, matches: matches, items: list, compact: true)
         if listeners.isEmpty {
           Empty()
         } else if list.isEmpty {
-          NoMatches(query: $navigation.portQuery, filter: $navigation.portFilter)
+          NoMatches(query: bindings.portQuery, filter: bindings.portFilter)
         } else {
           ScrollViewReader { proxy in
             ScrollView {
@@ -110,6 +108,10 @@ struct MenuPanel: View {
       }
     }.frame(width: 394).tint(.brand)
       .onAppear { store.visible("menu", true) }.onDisappear { store.visible("menu", false) }
+      .onChange(of: section) {
+        searching = false
+        searchFocused = false
+      }
       .onChange(of: list.map(\.id)) {
         if section == .ports, let expanded, !list.contains(where: { $0.id == expanded }) { self.expanded = nil }
       }
@@ -117,7 +119,6 @@ struct MenuPanel: View {
 
   private var openDesktop: some View {
     Button {
-      store.desktopSection = section
       store.inspectionRequest = section == .ports ? expanded : nil
       openWindow(id: "desktop")
       NSApp.activate(ignoringOtherApps: true)

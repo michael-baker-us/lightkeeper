@@ -20,7 +20,9 @@ extension Snapshot {
 
 #if DEBUG
 @MainActor private func previewStore() -> Store {
-  Store(preview: try! Snapshot.example())
+  let store = Store(preview: try! Snapshot.example())
+  store.navigation.section = .ports
+  return store
 }
 
 #Preview("Menu") {

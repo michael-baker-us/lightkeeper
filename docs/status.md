@@ -4,7 +4,7 @@ The local builds are `build/Lightkeeper.app`, `build/lightkeeper` and `build/Lig
 
 ## December 31, 2026 · Lightkeeper interface review
 
-The menu and desktop open on Projects. The terminal starts on Ports and cycles to Projects and Files with Tab. Each interface keeps a separate search and filter for each tab. Both Mac views share the same sort, grouping and disclosure settings. Each terminal session keeps its own settings.
+Lightkeeper starts on Projects. The menu bar and desktop window share the active tab and the open or closed state of View. Each tab retains its search, filter, sort and grouping across both Mac views for the session. The terminal starts on Ports, cycles to Projects and Files with Tab, and keeps its own view settings.
 
 The badge beside **View** names the current grouping. A filled filter icon indicates a search, a status filter, or a visibility change such as showing protected ports. Hover over **View** for the current settings. The terminal shows the selected filter and group in brackets.
 

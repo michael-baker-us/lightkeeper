@@ -403,41 +403,102 @@ final class LightkeeperTests: XCTestCase {
     XCTAssertEqual(WorkspaceNavigation().projectQuery, "")
   }
 
-  @MainActor func testViewIndicatorsFollowCurrentTabAndSurface() throws {
+  @MainActor func testBothViewsFollowSharedNavigation() throws {
+    _ = NSApplication.shared
     let store = Store(preview: try Snapshot.example())
-    let desktop = WorkspaceNavigation()
-    var menu = WorkspaceNavigation()
-    for (tab, group) in [(SectionMode.projects, "Folder"), (.ports, "Project"), (.files, "Tool")] {
-      let summary = desktop.scope(for: tab).summary(store)
-      XCTAssertEqual(summary.group, group)
-      XCTAssertFalse(summary.filtered)
+    // Recreating either scene must immediately restore the shared controls.
+    func menuHeight() -> CGFloat {
+      NSHostingView(rootView: MenuPanel().environmentObject(store)).fittingSize.height
     }
-    menu.projectFilter = .changed
-    menu.fileQuery = " .npmrc "
-    menu.portQuery = "  "
-    XCTAssertTrue(menu.scope(for: .projects).summary(store).details.contains("Changed"))
-    XCTAssertTrue(menu.scope(for: .files).summary(store).filtered)
-    XCTAssertFalse(menu.scope(for: .files).summary(store).details.contains(".npmrc"))
-    XCTAssertFalse(menu.scope(for: .ports).summary(store).filtered)
-    XCTAssertFalse(desktop.scope(for: .projects).summary(store).filtered)
+    func desktopHeight() -> CGFloat {
+      NSHostingView(rootView: Desktop().environmentObject(store).frame(width: 940)).fittingSize.height
+    }
+    for section in SectionMode.allCases {
+      store.navigation.section = section
+      let closedMenu = menuHeight()
+      let closedDesktop = desktopHeight()
+      store.navigation.showingView = true
+      XCTAssertEqual(menuHeight() - closedMenu, Panel.target, accuracy: 1, section.rawValue)
+      XCTAssertGreaterThan(desktopHeight(), closedDesktop, section.rawValue)
+      store.navigation.showingView = false
+    }
+
+    store.files.items = [
+      DeveloperFile(path: "/demo/.npmrc", tool: "npm", added: false, available: true),
+      DeveloperFile(path: "/demo/.codex/config.toml", tool: "Codex", added: false, available: true, kind: "Settings"),
+    ]
+    store.navigation.section = .files
+    let all = menuHeight()
+    store.navigation.fileFilter = .ai
+    XCTAssertLessThan(menuHeight(), all)
+    store.navigation.fileQuery = "codex"
+    store.navigation.section = .ports
+    store.navigation.portFilter = .timed
+    store.navigation.section = .files
+    XCTAssertEqual(store.navigation.fileFilter, .ai)
+    XCTAssertEqual(store.navigation.fileQuery, "codex")
+    XCTAssertEqual(store.navigation.portFilter, .timed)
+  }
+
+  @MainActor func testSharedViewIndicatorsAndVisibility() throws {
+    let store = Store(preview: try Snapshot.example())
+    func summary(_ tab: SectionMode) -> ViewSummary { store.navigation.scope(for: tab).summary(store) }
+    for (tab, group) in [(SectionMode.projects, "Folder"), (.ports, "Project"), (.files, "Tool")] {
+      XCTAssertEqual(summary(tab).group, group)
+      XCTAssertFalse(summary(tab).filtered)
+    }
+    store.navigation.projectFilter = .changed
+    store.navigation.fileQuery = "code-review"
+    store.navigation.portQuery = "  "
+    XCTAssertTrue(summary(.projects).details.contains("Changed"))
+    XCTAssertTrue(summary(.files).filtered)
+    XCTAssertFalse(summary(.files).details.contains("code-review"))
+    XCTAssertFalse(summary(.ports).filtered)
     store.projectDisplay.grouping = .gitStatus
     store.display.grouped = false
     store.fileDisplay.ascending = false
-    XCTAssertEqual(menu.scope(for: .projects).summary(store).group, "Git status")
-    XCTAssertNil(menu.scope(for: .ports).summary(store).group)
-    XCTAssertTrue(desktop.scope(for: .files).summary(store).details.contains("descending"))
-    store.display.showProtected = true
+    XCTAssertEqual(summary(.projects).group, "Git status")
+    XCTAssertNil(summary(.ports).group)
+    XCTAssertTrue(summary(.files).details.contains("descending"))
+    store.navigation.projectFilter = .all
     store.showHiddenProjects = true
-    XCTAssertTrue(desktop.scope(for: .ports).summary(store).filtered)
-    XCTAssertTrue(desktop.scope(for: .projects).summary(store).filtered)
-    store.display.showProtected = false
-    XCTAssertFalse(desktop.scope(for: .ports).summary(store).filtered)
+    XCTAssertTrue(summary(.projects).filtered)
+    store.toggleProtectedPorts()
+    XCTAssertTrue(summary(.ports).filtered)
+    store.navigation.portFilter = .protected
+    store.toggleProtectedPorts()
+    XCTAssertEqual(store.navigation.portFilter, .all)
+    XCTAssertFalse(summary(.ports).filtered)
+    store.navigation.portFilter = .pinned
+    store.toggleProtectedPorts()
+    XCTAssertEqual(store.navigation.portFilter, .pinned)
+  }
+
+  @MainActor func testProjectPortLinkKeepsCompatibleFilters() throws {
+    let store = Store(preview: try multiPortSnapshot())
+    let row = try XCTUnwrap(store.rows.first { Filter.timed.allows($0) })
+    store.navigation = WorkspaceNavigation(showingView: true, portQuery: " \(row.port) ",
+      projectQuery: "test", portFilter: .timed, projectFilter: .running)
+    store.groupExpansion[.ports, row.groupID] = false
+    store.revealPort(row)
+    XCTAssertEqual(store.navigation.section, .ports)
+    XCTAssertTrue(store.groupExpansion[.ports, row.groupID])
+    XCTAssertEqual(store.navigation.portFilter, .timed)
+    XCTAssertEqual(store.navigation.portQuery, " \(row.port) ")
+    store.navigation.section = .projects
+    store.navigation.portQuery = "does-not-match"
+    store.navigation.portFilter = .none
+    store.revealPort(row)
+    XCTAssertEqual(store.navigation.portFilter, .all)
+    XCTAssertEqual(store.navigation.portQuery, "")
+    XCTAssertEqual(store.navigation.projectQuery, "test")
+    XCTAssertEqual(store.navigation.projectFilter, .running)
+    XCTAssertTrue(store.navigation.showingView)
   }
 
   @MainActor func testProjectsOpenByDefault() throws {
     let store = Store(preview: try Snapshot.example())
-    XCTAssertEqual(MenuPanel().section, .projects)
-    XCTAssertEqual(store.desktopSection, .projects)
+    XCTAssertEqual(store.navigation.section, .projects)
     XCTAssertEqual(store.projectDisplay.grouping, .folder)
   }
 
@@ -636,9 +697,9 @@ final class LightkeeperTests: XCTestCase {
     XCTAssertTrue(store.groupExpansion[.files(.none), ""])
 
     store.groupExpansion[project, folder].toggle()
-    store.desktopSection = .files
+    store.navigation.section = .files
     XCTAssertFalse(store.groupExpansion[file, folder])
-    store.desktopSection = .projects
+    store.navigation.section = .projects
     XCTAssertTrue(store.groupExpansion[project, folder])
     store.groupExpansion[.ports, group.id] = true
     XCTAssertEqual(ports().filter { $0.parent == group.id }.count, 3)
@@ -901,7 +962,7 @@ final class LightkeeperTests: XCTestCase {
     let filters = size(ListenerFilters(filter: .constant(.all), matches: snapshot.rows))
     let sort = size(SortControls(column: .constant(Column.rss), ascending: .constant(true)))
     let options = size(ViewOptions(items: []))
-    let shield = size(ProtectedVisibility(filter: .constant(.all)))
+    let shield = size(ProtectedVisibility())
     let action = size(Button("Set curfew") {}.buttonStyle(PanelButtonStyle(primary: true)))
     for control in [filters, sort, options, shield, action] {
       XCTAssertEqual(control.height, Panel.target, accuracy: 1)
@@ -917,9 +978,6 @@ final class LightkeeperTests: XCTestCase {
     let filtered = WorkspaceNavigation(portFilter: .timed, projectFilter: .changed, fileFilter: .added)
     for section in SectionMode.allCases {
       XCTAssertEqual(size(ViewButton(showing: .constant(true), scope: filtered.scope(for: section))), badge)
-      let addedHeight = size(MenuPanel(section: section, showingView: true)).height
-        - size(MenuPanel(section: section)).height
-      XCTAssertEqual(addedHeight, Panel.target, accuracy: 1, section.rawValue)
     }
     let toolbar = ListenerToolbar(filter: .constant(.all), showingView: .constant(true),
       query: "", matches: snapshot.rows, items: [], compact: true)
@@ -1018,21 +1076,24 @@ final class LightkeeperTests: XCTestCase {
       store.projects = try exampleProjects(s) + [discoveredProject()]
       try render(MenuPanel(), "menu-default", 394)
       store.hiddenProjects = [try XCTUnwrap(s.rows[1].target.projectRoot)]
-      try render(MenuPanel(section: .projects), "projects-hidden", 394)
+      try render(MenuPanel(), "projects-hidden", 394)
       store.projectDisplay = ProjectDisplay(column: .ports, ascending: false, grouping: .folder)
-      try render(MenuPanel(section: .projects, showingView: true), "project-folders", 394)
+      store.navigation.showingView = true
+      try render(MenuPanel(), "project-folders", 394)
       try render(WorkspaceList(query: .constant(""), compact: false, showingView: .constant(true),
         inspect: { _ in }, expanded: .constant(nil), filter: .constant(.all)), "project-folders-narrow", 490, 440)
       let folder = try XCTUnwrap(store.projects.first { $0.pinned }?.folder)
       store.setFolderHidden(folder, hidden: true)
-      try render(MenuPanel(section: .projects), "hidden-folder", 394)
+      store.navigation.showingView = false
+      try render(MenuPanel(), "hidden-folder", 394)
       store.showHiddenProjects = true
       try render(WorkspaceList(query: .constant(""), compact: true, showingView: .constant(false), inspect: { _ in },
         expanded: .constant(s.rows[1].target.projectRoot), filter: .constant(.all)), "revealed-folder", 394)
       store.setFolderHidden(folder, hidden: false)
       store.showHiddenProjects = false
       store.projectDisplay.grouping = .activity
-      try render(MenuPanel(section: .projects, showingView: true), "project-activity", 394)
+      store.navigation.showingView = true
+      try render(MenuPanel(), "project-activity", 394)
       store.projectDisplay = ProjectDisplay()
       store.showHiddenProjects = true
       try render(WorkspaceList(query: .constant(""), compact: true, showingView: .constant(false), inspect: { _ in },
@@ -1042,15 +1103,18 @@ final class LightkeeperTests: XCTestCase {
       try render(WorkspaceList(query: .constant(""), compact: true, showingView: .constant(false), inspect: { _ in },
         expanded: .constant(nil), filter: .constant(.changed)), "projects-changed", 394)
       store.projectDisplay = ProjectDisplay(column: .changes, ascending: false, grouping: .gitStatus)
-      try render(MenuPanel(section: .projects, showingView: true), "project-status", 394)
+      try render(MenuPanel(), "project-status", 394)
       try render(WorkspaceList(query: .constant(""), compact: true, showingView: .constant(false), inspect: { _ in },
         expanded: .constant(s.rows[1].target.projectRoot), filter: .constant(.all)), "project-details", 394)
       let repo = try XCTUnwrap(store.projects.first { $0.pinned })
       store.loadGitDetails(repo)
       try render(GitOverview(project: repo, status: try XCTUnwrap(repo.git), inspector: true,
         filesOpen: true, historyOpen: true).padding(), "git-files", 390)
+      store.navigation.showingView = false
       try render(Desktop(), "projects-desktop", 940, 530)
-      try render(Desktop(showingView: true), "projects-desktop-options", 940, 530)
+      store.navigation.showingView = true
+      try render(Desktop(), "projects-desktop-options", 940, 530)
+      store.navigation.showingView = false
       try render(Desktop(), "projects-small", 490, 440)
       store.files.items = [
         DeveloperFile(path: "/Users/demo/Developer/Snowshift/.env.local", tool: "", added: true, available: true),
@@ -1060,10 +1124,12 @@ final class LightkeeperTests: XCTestCase {
         DeveloperFile(path: "/Users/demo/.ssh/config", tool: "SSH", added: false, available: true),
         DeveloperFile(path: "/Users/demo/.zshrc", tool: "Zsh", added: false, available: true),
       ]
-      store.desktopSection = .files
+      store.navigation.section = .files
       store.files.items[1].pinned = true
-      try render(MenuPanel(section: .files), "menu-files", 394)
-      try render(MenuPanel(section: .files, navigation: .init(fileFilter: .added)), "menu-files-filtered", 394)
+      try render(MenuPanel(), "menu-files", 394)
+      store.navigation.fileFilter = .added
+      try render(MenuPanel(), "menu-files-filtered", 394)
+      store.navigation.fileFilter = .all
       try render(Desktop(), "desktop-files", 940, 530)
       let configs = store.files.items
       store.files.items += [
@@ -1082,43 +1148,51 @@ final class LightkeeperTests: XCTestCase {
         DeveloperFile(path: "/Users/demo/.copilot/copilot-instructions.md", tool: "GitHub Copilot",
           added: false, available: true, kind: "Instructions"),
       ]
-      try render(MenuPanel(section: .files, navigation: .init(fileFilter: .ai)), "menu-ai-tools", 394)
-      try render(Desktop(navigation: .init(fileFilter: .ai)), "desktop-ai-tools", 940, 530)
+      store.navigation.fileFilter = .ai
+      try render(MenuPanel(), "menu-ai-tools", 394)
+      try render(Desktop(), "desktop-ai-tools", 940, 530)
       let skill = FileTemplate(id: "shared-skill", tool: "Shared Skills", kind: "Skill",
         path: "/Users/demo/.agents/skills", suffix: "/SKILL.md")
       try render(FileList(library: store.files, query: .constant(""), showingView: .constant(false),
         compact: true, filter: .constant(.ai), creating: skill), "ai-create", 394)
       store.files.items = configs
       store.fileDisplay = FileDisplay(column: .name, grouping: .source)
-      try render(MenuPanel(section: .files, showingView: true), "menu-file-options", 394)
-      try render(Desktop(showingView: true), "desktop-file-options", 490, 420)
-      try render(Desktop(showingView: true), "desktop-files-wide", 940, 530)
+      store.navigation.showingView = true
+      store.navigation.fileFilter = .all
+      try render(MenuPanel(), "menu-file-options", 394)
+      try render(Desktop(), "desktop-file-options", 490, 420)
+      try render(Desktop(), "desktop-files-wide", 940, 530)
       store.fileDisplay.grouping = .folder
       store.files.items.append(DeveloperFile(path: "/Users/demo/Developer/missing", tool: "", added: true, available: false))
+      store.navigation.showingView = false
       try render(Desktop(), "files-small", 490, 420)
-      store.desktopSection = .ports
-      try render(MenuPanel(section: .ports, expanded: s.rows[1].id), "menu", 394)
+      store.navigation.section = .ports
+      try render(MenuPanel(expanded: s.rows[1].id), "menu", 394)
       try render(Desktop(selected: s.rows[1].id), "desktop", 940, 530)
       try render(Desktop(selected: s.rows.last?.id), "desktop-small", 810, 420)
-      try render(MenuPanel(section: .ports, expanded: s.rows[2].id), "menu-curfew", 394)
+      try render(MenuPanel(expanded: s.rows[2].id), "menu-curfew", 394)
       let stopping = try XCTUnwrap(s.rows.first { $0.target.protectedReason == nil && $0.target.schedule.mode == .none })
       store.snapshot?.stopping = [
         StopProgress(target: stopping.target.id, owner: stopping.target.owner, scope: stopping.target.scope)
       ]
-      try render(MenuPanel(section: .ports, expanded: stopping.id), "menu-stopping", 394)
+      try render(MenuPanel(expanded: stopping.id), "menu-stopping", 394)
       try render(Desktop(selected: stopping.id), "desktop-stopping", 940, 530)
       store.snapshot = s
-      try render(MenuPanel(section: .ports), "menu-ports", 394)
-      try render(MenuPanel(section: .ports, showingView: true), "menu-options", 394)
+      try render(MenuPanel(), "menu-ports", 394)
+      store.navigation.showingView = true
+      try render(MenuPanel(), "menu-options", 394)
       try render(ScheduleEditor(s.rows[1].target, now: store.now, editing: true).padding(), "lease-editor", 320)
       try render(ScheduleEditor(s.rows[2].target, now: store.now, editing: true).padding(), "curfew-editor", 320)
-      try render(Desktop(selected: s.rows[1].id, showingView: true), "desktop-options", 940, 530)
+      try render(Desktop(selected: s.rows[1].id), "desktop-options", 940, 530)
       store.display.showProtected = true
       store.portPins = [PortPin(s.rows[1])]
-      try render(MenuPanel(section: .ports, navigation: .init(portFilter: .pinned)), "menu-pinned", 394)
-      try render(MenuPanel(section: .ports), "menu-revealed", 394)
+      store.navigation.showingView = false
+      store.navigation.portFilter = .pinned
+      try render(MenuPanel(), "menu-pinned", 394)
+      store.navigation.portFilter = .all
+      try render(MenuPanel(), "menu-revealed", 394)
       store.snapshot = try protectedAppSnapshot()
-      try render(MenuPanel(section: .ports), "menu-app-group", 394)
+      try render(MenuPanel(), "menu-app-group", 394)
       try render(Desktop(selected: "app:editor"), "desktop-app-group", 940, 530)
       store.snapshot = s
       try render(Desktop(), "desktop-pinned", 490, 500)
@@ -1126,7 +1200,7 @@ final class LightkeeperTests: XCTestCase {
       try render(Desktop(selected: s.rows[3].id), "desktop-protected", 940, 530)
       try render(Desktop(selected: s.rows[4].id), "desktop-network", 940, 530)
       store.connected = false
-      try render(MenuPanel(section: .ports), "menu-offline", 394)
+      try render(MenuPanel(), "menu-offline", 394)
       store.connected = true
       try render(Desktop(selected: s.rows[1].id), "narrow-revealed", 490, 610)
       let deadline = try XCTUnwrap(s.rows[1].target.schedule.deadline)
@@ -1134,35 +1208,45 @@ final class LightkeeperTests: XCTestCase {
         schema: s.schema, source: s.source, sequence: s.sequence,
         capturedAt: deadline.addingTimeInterval(-89), partial: false, targets: s.targets,
         notice: nil)
-      try render(MenuPanel(section: .ports), "menu-warning", 394)
+      try render(MenuPanel(), "menu-warning", 394)
       store.snapshot = stack
       store.display = DisplayOptions(grouped: true, fullProcess: true, showProtected: true)
       let key = s.rows[1].groupID
-      try render(MenuPanel(section: .ports), "menu-full", 394)
+      try render(MenuPanel(), "menu-full", 394)
       try render(Desktop(selected: key), "desktop-full", 1000, 650)
       try render(Desktop(selected: key), "narrow-full", 490, 610)
       store.display.column = .rss
       store.display.ascending = false
       store.groupExpansion.setAll(expanded: false)
       store.portPins = [PortPin(s.rows[1])]
-      try render(MenuPanel(section: .ports, showingView: true), "menu-groups", 394)
-      try render(Desktop(showingView: true), "desktop-groups-narrow", 490, 420)
+      store.navigation.showingView = true
+      try render(MenuPanel(), "menu-groups", 394)
+      try render(Desktop(), "desktop-groups-narrow", 490, 420)
       store.groupExpansion.setAll(expanded: true)
       store.display.fullProcess = false
-      try render(Desktop(selected: key, showingView: true), "desktop-groups", 1000, 500)
+      try render(Desktop(selected: key), "desktop-groups", 1000, 500)
       store.display.fullProcess = true
       store.portPins = []
-      try render(MenuPanel(section: .ports), "menu-group-memory", 394)
-      try render(MenuPanel(section: .ports, navigation: .init(portQuery: "worker", portFilter: .none)), "menu-search", 394)
+      store.navigation.showingView = false
+      try render(MenuPanel(), "menu-group-memory", 394)
+      store.navigation.portQuery = "worker"
+      store.navigation.portFilter = .none
+      try render(MenuPanel(), "menu-search", 394)
+      store.navigation.portQuery = ""
+      store.navigation.portFilter = .all
       try render(Desktop(selected: key), "desktop-sort", 810, 420)
-      try render(MenuPanel(section: .ports, navigation: .init(portQuery: "worker", portFilter: .protected)), "menu-empty", 394)
+      store.navigation.portQuery = "worker"
+      store.navigation.portFilter = .protected
+      try render(MenuPanel(), "menu-empty", 394)
       store.display.showProtected = false
-      try render(MenuPanel(section: .ports), "menu-filtered", 394)
+      store.navigation.portQuery = ""
+      store.navigation.portFilter = .all
+      try render(MenuPanel(), "menu-filtered", 394)
       try render(Desktop(selected: key), "desktop-filtered", 490, 440)
       var onlyProtected = s
       onlyProtected.targets.removeAll { $0.protectedReason == nil }
       store.snapshot = onlyProtected
-      try render(MenuPanel(section: .ports), "menu-only-protected", 394)
+      try render(MenuPanel(), "menu-only-protected", 394)
     }
   }
 }
