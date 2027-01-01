@@ -54,3 +54,7 @@ The live dashboard starts the local service automatically. Press **m** to switch
 - [Terminal and CLI](docs/cli.md) — shortcuts, commands and JSON output
 - [Local service](docs/service.md) — setup, diagnostics and upgrading from Portside
 - [Development](docs/development.md) — builds, tests and repository layout
+
+## Project
+
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

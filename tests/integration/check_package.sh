@@ -4,7 +4,14 @@ set -eu
 tmp=$(mktemp -d /tmp/lightkeeper-package.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 ditto -x -k build/Lightkeeper.zip "$tmp"
+for doc in LICENSE THIRD_PARTY_NOTICES.md CONTRIBUTING.md SECURITY.md AGENTS.md; do
+  cmp "$doc" "$tmp/Lightkeeper/$doc"
+done
 cd "$tmp/Lightkeeper"
+for notice in LICENSE THIRD_PARTY_NOTICES.md; do
+  test -s "$notice"
+  cmp "$notice" "Lightkeeper.app/Contents/Resources/$notice"
+done
 plutil -lint Lightkeeper.app/Contents/Info.plist
 codesign --verify --deep --strict Lightkeeper.app
 test -s Lightkeeper.app/Contents/Resources/Lightkeeper.icns

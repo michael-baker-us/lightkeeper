@@ -13,6 +13,8 @@ Build from the repository root on macOS 14 or later with Xcode and Go 1.26 with 
 | `make test-race` | Run Go tests with the race detector |
 | `make test-app` | Run the Swift tests |
 | `make test-cross` | Exercise scheduling across clients with a disposable listener |
+| `make notices` | Refresh third-party notices from the Go build dependencies |
+| `make check-notices` | Check that the committed notices match the current dependencies |
 | `make package` | Create `build/Lightkeeper.zip` |
 | `make test-package` | Build and test the extracted archive |
 
@@ -39,3 +41,9 @@ The cross-client test takes about 65 seconds. Its private service can signal onl
 | `build/` | Generated binaries, app bundle, release archive and local evidence |
 
 Go unit tests and their `testdata/` directories live beside the code they exercise. Edit `src/go/internal/demo/snapshot.json` to update the shared demo, previews and fixture tests. Run `UPDATE=1 go -C src/go test -count=1 -run 'TestScreens|TestGroupedProcessScreen|TestDashboardWidths' ./internal/tui` to refresh terminal captures after intentional layout changes.
+
+## Licenses and releases
+
+Lightkeeper uses the [MIT license](../LICENSE). The app bundle and ZIP include the license and [third-party notices](../THIRD_PARTY_NOTICES.md). Keep both files with copies of the standalone CLI.
+
+After changing Go dependencies, run `make notices` on macOS and review the diff. The generator groups identical license texts from the Go toolchain and modules used by the CLI. It also includes a local copy of the [Unicode license](https://www.unicode.org/license.txt). Review any additional notices for new assets, nested dependencies, or Swift packages separately. Run `make test-package` before distributing a build.
